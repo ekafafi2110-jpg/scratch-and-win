@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createServerClient, type CookieMethodsServer } from "@supabase/ssr";
-import { createClient, isAuthApiError, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient, isAuthApiError, isAuthSessionMissingError, type SupabaseClient } from "@supabase/supabase-js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { appOrigin, problem } from "./http";
@@ -32,7 +32,7 @@ function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit) {
   return fetch(input, { ...init, signal });
 }
 
-function serviceClient() {
+export function serviceClient() {
   return createClient(requiredEnv("SCRATCH_SUPABASE_URL"), requiredEnv("SCRATCH_SUPABASE_SECRET_KEY"), {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: fetchWithTimeout },
@@ -63,13 +63,27 @@ async function sessionClient(cookieMethods?: CookieMethodsServer) {
   });
 }
 
+export async function hasSignedInUser() {
+  const cookieMethods = await routeCookies();
+  const authCookies = await cookieMethods.getAll();
+  if (!authCookies?.some(({ name }) => name === authCookieName || name.startsWith(`${authCookieName}.`))) {
+    return false;
+  }
+
+  const client = await sessionClient(cookieMethods);
+  const { data, error } = await client.auth.getUser();
+  if (isAuthSessionMissingError(error)) return false;
+  if (error) problem(403, "staff_session");
+  return data.user !== null;
+}
+
 async function readAccess(client: SupabaseClient): Promise<Access | null> {
   const { data, error } = await client.rpc("scr02_auth_context").maybeSingle<Access>();
   if (error) problem(502, "auth_unavailable");
   return data;
 }
 
-async function requireAccount(cookieMethods?: CookieMethodsServer) {
+export async function requireAccount(cookieMethods?: CookieMethodsServer) {
   const client = await sessionClient(cookieMethods);
   const { data, error } = await client.auth.getUser();
   if (error || !data.user) problem(401, "authentication_required");
@@ -97,7 +111,7 @@ function sessionInfo(access: Access) {
   };
 }
 
-function actorArgs(access: Access) {
+export function actorArgs(access: Access) {
   return { p_actor: access.user_id, p_actor_session: access.session_id };
 }
 

@@ -5,6 +5,7 @@ import { setTimeout } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
 import { bootstrapManager } from "./bootstrap-manager.mjs";
 import { localSupabaseSettings } from "./supabase-local.mjs";
+import { verifyScratch } from "./scratch-integration.mjs";
 
 const { url, publishableKey, secretKey } = localSupabaseSettings();
 const origin = "http://127.0.0.1:55330";
@@ -47,6 +48,7 @@ function browser(cookies = new Map()) {
       assert.ok(accepted.includes(response.status),
         `${method} ${path}: expected ${accepted.join(" or ")}, got ${response.status}${data?.error ? ` (${data.error})` : ""}`);
       assert.equal(response.headers.get("cache-control"), "no-store");
+      if (path.startsWith("/api/scratch")) assert.equal(response.headers.get("referrer-policy"), "no-referrer");
       return data;
     },
   };
@@ -170,6 +172,23 @@ async function verifyAuth() {
   const reenabled = await signInEmployee(employee, permanentPassword);
   assert.ok(!reenabled.canIssue && reenabled.canRedeem);
 
+  const managerDb = createClient(url, publishableKey, clientOptions);
+  const { data: managerUser, error: managerLookup } = await admin.auth.admin.getUserById(managerId);
+  assert.ok(!managerLookup && managerUser.user?.email);
+  const managerSignIn = await managerDb.auth.signInWithPassword({
+    email: managerUser.user.email, password: managerPassword,
+  });
+  assert.ok(!managerSignIn.error);
+  const { data: managerContext, error: managerContextError } = await managerDb.rpc("scr02_auth_context").single();
+  assert.ok(!managerContextError && managerContext?.session_id);
+  await verifyScratch({
+    admin, managerDb, actor: { p_actor: managerId, p_actor_session: managerContext.session_id },
+    browser, employee, origin,
+    signInManager: (client) => client.call("/api/auth/login", 200, {
+      method: "POST", body: { username: "synthetic-manager", password: managerPassword },
+    }),
+  });
+
   const reset = await manager.call(`${staffPath}/reset-password`, 200, { method: "POST" });
   await employee.call("/api/auth/session", [401, 403]);
   await signInEmployee(browser(), permanentPassword, 401);
@@ -191,6 +210,7 @@ const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "
     SCRATCH_SUPABASE_URL: url,
     SCRATCH_SUPABASE_PUBLISHABLE_KEY: publishableKey,
     SCRATCH_SUPABASE_SECRET_KEY: secretKey,
+    SCRATCH_BROWSER_SIGNING_KEY: randomBytes(32).toString("hex"),
   },
   stdio: ["ignore", "ignore", "inherit"],
 });

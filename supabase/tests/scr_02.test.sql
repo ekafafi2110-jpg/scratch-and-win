@@ -152,7 +152,8 @@ select pg_temp.set_user('01', '11');
 set local role authenticated;
 select is((select role from scr02_auth_context()), 'manager', 'Manager resolves from current account state');
 select ok((select can_issue and can_redeem from scr02_auth_context()), 'Manager has both capabilities');
-select is((select count(*) from invoices), 2::bigint, 'Manager can read store records');
+select is((select count(*) from invoices where campaign_id = '00000000-0000-0000-0000-000000000021'),
+  2::bigint, 'Manager can read store records');
 select is((select count(*) from storage.objects where bucket_id='prize-images'), 1::bigint, 'Manager can view prize images');
 select throws_ok($$select login_email from profiles$$, '42501', null, 'Internal login mapping is server-only');
 select throws_ok($$update invoices set net_amount_fils = 10$$, '42501', null, 'Manager cannot write operational records directly');
