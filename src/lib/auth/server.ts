@@ -147,7 +147,7 @@ function temporaryPassword() {
   return `Aa1-${randomBytes(24).toString("base64url")}`;
 }
 
-export async function createStaff(username: string) {
+export async function createStaff(username: string, displayName: string) {
   const { access } = await requireManager();
   const admin = serviceClient();
   const password = temporaryPassword();
@@ -159,7 +159,7 @@ export async function createStaff(username: string) {
 
   const id = data.user.id;
   const { error } = await admin.rpc("scr02_register_account", {
-    ...actorArgs(access), p_target: id, p_username: username,
+    ...actorArgs(access), p_target: id, p_username: username, p_display_name: displayName,
   });
   if (error) {
     // The Auth user may be removed only after verifying the database did not register it.
@@ -168,13 +168,13 @@ export async function createStaff(username: string) {
     databaseProblem(error.code);
   }
 
-  return { userId: id, username, temporaryPassword: password };
+  return { userId: id, username, displayName, temporaryPassword: password };
 }
 
 export async function listStaff() {
   const { client } = await requireManager();
   const { data, error } = await client.from("profiles")
-    .select("id,username,active,must_change_password,staff_permissions(can_issue,can_redeem)")
+    .select("id,username,display_name,active,must_change_password,staff_permissions(can_issue,can_redeem)")
     .eq("role", "employee").order("username");
   if (error) problem(502, "account_lookup_failed");
   return { employees: data };
@@ -185,6 +185,7 @@ export async function updateStaff(id: string, patch: StaffPatch) {
   const { error } = await serviceClient().rpc("scr02_update_staff", {
     ...actorArgs(access), p_target: id, p_active: patch.active,
     p_can_issue: patch.canIssue, p_can_redeem: patch.canRedeem,
+    p_display_name: patch.displayName,
   });
   if (error) databaseProblem(error.code);
 }

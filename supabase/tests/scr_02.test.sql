@@ -21,8 +21,9 @@ insert into auth.sessions (id, user_id, created_at) values
   ('00000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000003', now()),
   ('00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000004', now()),
   ('00000000-0000-0000-0000-000000000015', '00000000-0000-0000-0000-000000000005', now());
-insert into profiles (id, username, login_email, role, active, must_change_password)
-select id, split_part(email, '@', 1) || 'user', email,
+insert into profiles (id, username, display_name, login_email, role, active, must_change_password)
+select id, split_part(email, '@', 1) || 'user',
+  case when email = 's@example.invalid' then 'موظف اختباري' end, email,
   case when email = 'm@example.invalid' then 'manager' else 'employee' end,
   email <> 'd@example.invalid', email = 'p@example.invalid'
 from auth.users where email in ('m@example.invalid', 's@example.invalid', 'r@example.invalid', 'p@example.invalid', 'd@example.invalid');
@@ -58,6 +59,33 @@ insert into redemptions (card_id, redeemed_by, receipt_number, applied_amount_fi
 values ('00000000-0000-0000-0000-000000000071', '00000000-0000-0000-0000-000000000003', 'R-123', 1000);
 insert into audit_events (actor_id, action) values ('00000000-0000-0000-0000-000000000001', 'test.created');
 insert into storage.objects (bucket_id, name) values ('prize-images', 'synthetic.png');
+
+select col_type_is('public', 'prize_definitions', 'cost_fils', 'integer', 'Free item costs use integer fils');
+select lives_ok($$insert into prize_definitions (campaign_version_id, tier, name, kind, cost_fils) values
+  ('00000000-0000-0000-0000-000000000031', 'standard', 'Unknown cost', 'free_item', null),
+  ('00000000-0000-0000-0000-000000000031', 'standard', 'Zero cost', 'free_item', 0),
+  ('00000000-0000-0000-0000-000000000031', 'standard', 'Known cost', 'free_item', 125)$$,
+  'Free item cost can be absent, zero, or positive');
+select throws_ok($$insert into prize_definitions (campaign_version_id, tier, name, kind, cost_fils)
+  values ('00000000-0000-0000-0000-000000000031', 'standard', 'Negative cost', 'free_item', -1)$$,
+  '23514', null, 'Free item cost cannot be negative');
+select throws_ok($$insert into prize_definitions (campaign_version_id, tier, name, kind, value_fils, cost_fils)
+  values ('00000000-0000-0000-0000-000000000031', 'standard', 'Voucher with cost', 'voucher', 1000, 0)$$,
+  '23514', null, 'Only free items can specify a cost');
+select throws_ok($$update profiles set display_name = ' ' where username = 'suser'$$,
+  '23514', null, 'Blank display names are rejected');
+select throws_ok($$update profiles set display_name = repeat('أ', 101) where username = 'suser'$$,
+  '23514', null, 'Overlong display names are rejected');
+select throws_ok($$select scr02_register_account(
+  '00000000-0000-0000-0000-000000000002', 'new-employee',
+  '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011'
+)$$, '23514', 'Employee display name required', 'Staff registration at the database requires a display name');
+select lives_ok($$select scr02_update_staff(
+  '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011',
+  '00000000-0000-0000-0000-000000000005', p_display_name => 'Legacy Employee'
+)$$, 'Manager can name a legacy employee');
+select ok((select display_name = 'Legacy Employee' and not active from profiles where username = 'duser'),
+  'Naming a legacy employee preserves the username and disabled status');
 
 select throws_ok($$insert into invoices (campaign_id, receipt_number, net_amount_fils, recorded_by)
 values ('00000000-0000-0000-0000-000000000022', E'\t pos-123 \n', 5000, '00000000-0000-0000-0000-000000000002')$$,
@@ -116,6 +144,7 @@ $$;
 set local role anon;
 select throws_ok($$select * from invoices$$, '42501', null, 'Anonymous users cannot read invoices');
 select throws_ok($$select * from scr02_auth_context()$$, '42501', null, 'Anonymous users cannot read auth context');
+select throws_ok($$select display_name from profiles$$, '42501', null, 'Anonymous users cannot read employee names');
 select is((select count(*) from storage.objects where bucket_id='prize-images'), 0::bigint, 'Anonymous users cannot see prize images');
 reset role;
 
@@ -136,6 +165,9 @@ select pg_temp.set_user('02', '12');
 set local role authenticated;
 select ok((select can_issue and not can_redeem from scr02_auth_context()), 'Issue permission is independent');
 select is((select count(*) from profiles), 1::bigint, 'Employee reads their own profile only');
+select is((select display_name from profiles), 'موظف اختباري', 'Employee can read their own display name');
+select throws_ok($$update profiles set display_name = 'Changed'$$,
+  '42501', null, 'Employee cannot update their own display name');
 select is((select count(*) from invoices), 0::bigint, 'Employee cannot list operational records');
 select is((select count(*) from prize_slots), 0::bigint, 'Employee cannot inspect reserved prizes');
 select is((select count(*) from storage.objects where bucket_id='prize-images'), 0::bigint, 'Employee cannot view prize images');

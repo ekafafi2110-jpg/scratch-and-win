@@ -9,6 +9,7 @@ export interface PasswordChange {
 }
 
 export interface StaffPatch {
+  displayName?: string;
   active?: boolean;
   canIssue?: boolean;
   canRedeem?: boolean;
@@ -39,6 +40,17 @@ export function parseUsername(value: unknown): string | null {
   return normalizeUsername(record(value)?.username);
 }
 
+function normalizeDisplayName(value: unknown): string | null {
+  if (typeof value !== "string" || /[\p{Cc}\p{Cs}]/u.test(value)) return null;
+
+  const displayName = value.trim();
+  return displayName && [...displayName].length <= 100 ? displayName : null;
+}
+
+export function parseStaffDisplayName(value: unknown): string | null {
+  return normalizeDisplayName(record(value)?.displayName);
+}
+
 export function parseCredentials(value: unknown): Credentials | null {
   const input = record(value);
   const username = normalizeUsername(input?.username);
@@ -57,13 +69,16 @@ export function parseStaffPatch(value: unknown): StaffPatch | null {
   if (!input) return null;
 
   const keys = Object.keys(input);
-  const validFields = ["active", "canIssue", "canRedeem"];
+  const booleanFields = ["active", "canIssue", "canRedeem"];
+  const displayName = parseStaffDisplayName(input);
 
-  if (keys.length === 0 || keys.some((key) => !validFields.includes(key) || typeof input[key] !== "boolean")) {
+  if (keys.length === 0 || keys.some((key) => key === "displayName"
+    ? displayName === null
+    : !booleanFields.includes(key) || typeof input[key] !== "boolean")) {
     return null;
   }
 
-  return input as StaffPatch;
+  return displayName === null ? input as StaffPatch : { ...input, displayName };
 }
 
 export function isAccountId(value: string): boolean {

@@ -69,14 +69,22 @@ async function verifyAuth() {
 
   const employee = browser();
   const username = "synthetic-employee";
-  const newEmployee = await manager.call("/api/staff", 200, { method: "POST", body: { username } });
+  const displayName = "موظف اختباري";
+  const invalidName = await manager.call("/api/staff", 400, { method: "POST", body: { username } });
+  assert.equal(invalidName.error, "invalid_display_name");
+  const newEmployee = await manager.call("/api/staff", 200, {
+    method: "POST", body: { username, displayName: `  ${displayName}  ` },
+  });
   assert.equal(typeof newEmployee.temporaryPassword, "string");
+  assert.equal(newEmployee.displayName, displayName);
+  assert.equal(newEmployee.username, username);
   const staffPath = `/api/staff/${newEmployee.userId}`;
-  await manager.call("/api/staff", 409, { method: "POST", body: { username } });
+  await manager.call("/api/staff", 409, { method: "POST", body: { username, displayName } });
   const listed = await manager.call("/api/staff", 200);
   assert.deepEqual(listed.employees, [{
     id: newEmployee.userId,
     username,
+    display_name: displayName,
     active: true,
     must_change_password: true,
     staff_permissions: { can_issue: false, can_redeem: false },
@@ -103,6 +111,20 @@ async function verifyAuth() {
   await signInEmployee(employee, newEmployee.temporaryPassword, 401);
   const ready = await signInEmployee(employee, permanentPassword);
   assert.ok(!ready.mustChangePassword && ready.canIssue && !ready.canRedeem);
+
+  const updatedName = "الاسم الاختباري المحدّث";
+  await employee.call(staffPath, 403, { method: "PATCH", body: { displayName: updatedName } });
+  await manager.call(staffPath, 400, { method: "PATCH", body: { displayName: "  " } });
+  await manager.call(staffPath, 204, { method: "PATCH", body: { displayName: `  ${updatedName}  ` } });
+  const renamed = await manager.call("/api/staff", 200);
+  assert.deepEqual(renamed.employees, [{
+    ...listed.employees[0],
+    display_name: updatedName,
+    must_change_password: false,
+    staff_permissions: { can_issue: true, can_redeem: false },
+  }]);
+  assert.deepEqual(await employee.call("/api/auth/session", 200), ready);
+  await signInEmployee(browser(), permanentPassword);
 
   await manager.call(staffPath, 204, { method: "PATCH", body: { canIssue: false, canRedeem: true } });
   const swapped = await employee.call("/api/auth/session", 200);
