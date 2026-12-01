@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createServerClient } from "@supabase/ssr";
+import { createServerClient, type CookieMethodsServer } from "@supabase/ssr";
 import { createClient, isAuthApiError, type SupabaseClient } from "@supabase/supabase-js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
@@ -15,6 +15,8 @@ interface Access {
   can_issue: boolean;
   can_redeem: boolean;
 }
+
+export const authCookieName = "scratch-and-win-auth";
 
 const internalEmailDomain = "staff.scratch-and-win.invalid";
 
@@ -37,23 +39,26 @@ function serviceClient() {
   });
 }
 
-async function sessionClient() {
+async function routeCookies(): Promise<CookieMethodsServer> {
   const jar = await cookies();
+  return {
+    getAll: () => jar.getAll(),
+    setAll: (updates) => {
+      for (const { name, value, options } of updates) jar.set(name, value, options);
+    },
+  };
+}
+
+async function sessionClient(cookieMethods?: CookieMethodsServer) {
   return createServerClient(requiredEnv("SCRATCH_SUPABASE_URL"), requiredEnv("SCRATCH_SUPABASE_PUBLISHABLE_KEY"), {
     cookieOptions: {
-      name: "scratch-and-win-auth",
+      name: authCookieName,
       httpOnly: true,
       path: "/",
       sameSite: "lax",
       secure: appOrigin().protocol === "https:",
     },
-    cookies: {
-      getAll: () => jar.getAll(),
-      setAll: (updates) => {
-        // Route handlers return Cache-Control: no-store for every response.
-        for (const { name, value, options } of updates) jar.set(name, value, options);
-      },
-    },
+    cookies: cookieMethods ?? await routeCookies(),
     global: { fetch: fetchWithTimeout },
   });
 }
@@ -64,8 +69,8 @@ async function readAccess(client: SupabaseClient): Promise<Access | null> {
   return data;
 }
 
-async function requireAccount() {
-  const client = await sessionClient();
+async function requireAccount(cookieMethods?: CookieMethodsServer) {
+  const client = await sessionClient(cookieMethods);
   const { data, error } = await client.auth.getUser();
   if (error || !data.user) problem(401, "authentication_required");
 
@@ -132,8 +137,8 @@ export async function login({ username, password }: Credentials) {
   return sessionInfo(access);
 }
 
-export async function session() {
-  const { access } = await requireAccount();
+export async function session(cookieMethods?: CookieMethodsServer) {
+  const { access } = await requireAccount(cookieMethods);
   return sessionInfo(access);
 }
 
