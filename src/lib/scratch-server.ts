@@ -1,0 +1,117 @@
+import "server-only";
+
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { cookies } from "next/headers";
+import QRCode from "qrcode";
+import { actorArgs, hasSignedInUser, requireAccount, serviceClient } from "./auth/server";
+import { appOrigin, jsonBody, mutation, problem } from "./auth/http";
+import { customerInput, issueInput, redeemInput, scratchTokenPattern } from "./scratch-inputs";
+
+async function browserIdentity() {
+  const origin = appOrigin();
+  const secure = origin.protocol === "https:";
+  const name = secure ? "__Host-scratch-browser" : "scratch-browser";
+  const key = process.env.SCRATCH_BROWSER_SIGNING_KEY;
+  if (!key || !scratchTokenPattern.test(key)) throw new Error("Missing or invalid SCRATCH_BROWSER_SIGNING_KEY");
+  const sign = (nonce: string) => createHmac("sha256", Buffer.from(key, "hex"))
+    .update("scratch-and-win:browser:" + nonce).digest();
+
+  const jar = await cookies();
+  const cookie = jar.get(name)?.value.match(/^([a-f0-9]{64})\.([a-f0-9]{64})$/);
+  if (cookie && timingSafeEqual(sign(cookie[1]), Buffer.from(cookie[2], "hex"))) {
+    return { nonce: cookie[1], established: true };
+  }
+
+  const nonce = randomBytes(32).toString("hex");
+  jar.set(name, `${nonce}.${sign(nonce).toString("hex")}`, {
+    httpOnly: true, secure, sameSite: "lax", path: "/", maxAge: 365 * 24 * 60 * 60,
+  });
+  return { nonce, established: false };
+}
+
+type ScratchStatus = {
+  status: string;
+  open_token?: string;
+  redeem_token?: string;
+  prize?: {
+    kind: "voucher" | "percentage_discount" | "free_item";
+    name: string;
+    value_fils: number | null;
+    discount_basis_points: number | null;
+    image_path: string | null;
+  };
+};
+
+async function scratchRpc(
+  name: "scr03_issue" | "scr03_customer" | "scr03_redeem",
+  args: Record<string, unknown>,
+) {
+  const { data, error } = await serviceClient().rpc(name, args).single<ScratchStatus>();
+  if (error?.code === "42501") problem(403, "permission_denied");
+  if (error?.code === "22023") problem(400, "invalid_input");
+  if (error || !data || typeof data.status !== "string") problem(503, "scratch_unavailable");
+  return data;
+}
+
+export async function issueCard(input: unknown) {
+  const { access } = await requireAccount();
+  if (!access.can_issue) problem(403, "permission_denied");
+
+  const { campaignId, receiptNumber, netAmountFils } = issueInput(input);
+  const { nonce, established } = await browserIdentity();
+  // Establish the cookie before writing so a lost first response can never strand an issued card.
+  if (!established) problem(428, "browser_required");
+
+  const { open_token, ...result } = await scratchRpc("scr03_issue", {
+    ...actorArgs(access), p_campaign: campaignId, p_receipt: receiptNumber, p_amount_fils: netAmountFils,
+    p_browser: nonce,
+  });
+  if (result.status !== "issued") return result;
+  if (!open_token || !scratchTokenPattern.test(open_token)) problem(503, "scratch_unavailable");
+  const openUrl = new URL("/scratch", appOrigin());
+  openUrl.hash = new URLSearchParams({ open: open_token }).toString();
+  return { ...result, open_url: openUrl.href, qr_data_url: await QRCode.toDataURL(openUrl.href, { errorCorrectionLevel: "M" }) };
+}
+
+export async function customerCard(input: unknown) {
+  const { token, progressBasisPoints } = customerInput(input);
+  if (await hasSignedInUser()) problem(403, "staff_session");
+  const { nonce } = await browserIdentity();
+  const { redeem_token, prize, ...result } = await scratchRpc("scr03_customer", {
+    p_token: token, p_browser: nonce, p_signed_in: false, p_progress: progressBasisPoints,
+  });
+  if (result.status === "issuer_browser" || result.status === "staff_session") problem(403, result.status);
+  if (result.status === "rate_limited") problem(429, result.status);
+  if (result.status === "not_found") problem(404, result.status);
+  if (result.status !== "revealed") return result;
+  if (!prize || !redeem_token || !scratchTokenPattern.test(redeem_token)) problem(503, "scratch_unavailable");
+
+  const { image_path, ...visiblePrize } = prize;
+  const safeImagePath = image_path?.split("/").every((segment) =>
+    segment && segment !== "." && segment !== ".." && !/[\\%?#\p{Cc}]/u.test(segment));
+  const image = image_path && safeImagePath
+    ? await serviceClient().storage.from("prize-images").createSignedUrl(image_path, 60)
+    : null;
+  return {
+    ...result, prize: { ...visiblePrize, image_url: image?.data?.signedUrl ?? null },
+    redeem_token, qr_data_url: await QRCode.toDataURL(redeem_token, { errorCorrectionLevel: "M" }),
+  };
+}
+
+export async function redeemCard(input: unknown) {
+  const { access } = await requireAccount();
+  if (!access.can_redeem) problem(403, "permission_denied");
+  const { token, confirm, receiptNumber, eligibleAmountFils, purchaseNetFils } = redeemInput(input);
+  return scratchRpc("scr03_redeem", {
+    ...actorArgs(access), p_token: token, p_confirm: confirm, p_receipt: receiptNumber,
+    p_eligible_fils: eligibleAmountFils, p_purchase_fils: purchaseNetFils,
+  });
+}
+
+export async function scratchMutation(request: Request, operation: (input: unknown) => Promise<unknown>) {
+  const response = await mutation(request, async () => operation(await jsonBody(request)));
+  response.headers.set("Referrer-Policy", "no-referrer");
+  response.headers.set("Cross-Origin-Resource-Policy", "same-origin");
+  if (response.status === 429) response.headers.set("Retry-After", "60");
+  return response;
+}
