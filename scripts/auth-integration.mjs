@@ -14,9 +14,10 @@ const password = () => `Aa1-${randomBytes(24).toString("base64url")}`;
 function browser(cookies = new Map()) {
   return {
     copy() { return browser(new Map(cookies)); },
-    async call(path, status, { method = "GET", body, rejectOrigin = false } = {}) {
+    async call(path, status, { method = "GET", body, rejectOrigin = false, redirectTo, pageTitle } = {}) {
       const response = await fetch(new URL(path, origin), {
         method,
+        redirect: "manual",
         headers: {
           ...(method === "GET" ? {} : { Origin: rejectOrigin ? "http://wrong.invalid" : origin }),
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
@@ -33,6 +34,13 @@ function browser(cookies = new Map()) {
           assert.ok(/;\s*HttpOnly(?:;|$)/i.test(header), "Session cookies are HttpOnly");
           cookies.set(cookie[1], cookie[2]);
         }
+      }
+      if (redirectTo || pageTitle) {
+        assert.equal(response.status, status, path);
+        assert.match(response.headers.get("cache-control") ?? "", /no-store/, path);
+        if (redirectTo) assert.equal(new URL(response.headers.get("location"), origin).href, new URL(redirectTo, origin).href, path);
+        if (pageTitle) assert.ok((await response.text()).includes(pageTitle), path);
+        return;
       }
       const data = response.status === 204 ? null : await response.json();
       const accepted = Array.isArray(status) ? status : [status];
@@ -58,7 +66,15 @@ async function verifyAuth() {
   await assert.rejects(() => bootstrapManager(admin, "synthetic-manager-two", password()), /already exists/);
 
   const manager = browser();
+  await manager.call("/login", 200, { pageTitle: "تسجيل الدخول" });
+  for (const path of ["/", "/manager", "/employee", "/change-password"]) {
+    await manager.call(path, 307, { redirectTo: "/login" });
+  }
   await manager.call("/api/staff", 401);
+  await manager.call("/api/auth/login", 401, {
+    method: "POST", body: { username: "synthetic-manager", password: password() },
+  });
+  await manager.call("/login", 200, { pageTitle: "تسجيل الدخول" });
   await manager.call("/api/auth/login", 403, { method: "POST", rejectOrigin: true });
   const managerAccess = await manager.call("/api/auth/login", 200, {
     method: "POST", body: { username: " Synthetic-Manager ", password: managerPassword },
@@ -66,6 +82,11 @@ async function verifyAuth() {
   assert.deepEqual(managerAccess, {
     userId: managerId, role: "manager", mustChangePassword: false, canIssue: true, canRedeem: true,
   });
+
+  for (const path of ["/", "/login", "/employee", "/change-password"]) {
+    await manager.call(path, 307, { redirectTo: "/manager" });
+  }
+  await manager.call("/manager", 200, { pageTitle: "مساحة المدير" });
 
   const employee = browser();
   const username = "synthetic-employee";
@@ -96,6 +117,10 @@ async function verifyAuth() {
   });
   const pending = await signInEmployee(employee, newEmployee.temporaryPassword);
   assert.ok(pending.mustChangePassword && !pending.canIssue && !pending.canRedeem);
+  for (const path of ["/", "/login", "/manager", "/employee"]) {
+    await employee.call(path, 307, { redirectTo: "/change-password" });
+  }
+  await employee.call("/change-password", 200, { pageTitle: "تغيير كلمة المرور المؤقتة" });
   await employee.call("/api/staff", 403);
   await employee.call(staffPath, 403, { method: "PATCH", body: { canRedeem: true } });
 
@@ -108,9 +133,15 @@ async function verifyAuth() {
     method: "POST", body: { currentPassword: newEmployee.temporaryPassword, newPassword: permanentPassword },
   });
   await oldTemporarySession.call("/api/auth/session", [401, 403]);
+  await employee.call("/employee", 307, { redirectTo: "/login" });
+  await oldTemporarySession.call("/change-password", 307, { redirectTo: "/login" });
   await signInEmployee(employee, newEmployee.temporaryPassword, 401);
   const ready = await signInEmployee(employee, permanentPassword);
   assert.ok(!ready.mustChangePassword && ready.canIssue && !ready.canRedeem);
+  for (const path of ["/", "/login", "/manager", "/change-password"]) {
+    await employee.call(path, 307, { redirectTo: "/employee" });
+  }
+  await employee.call("/employee", 200, { pageTitle: "مساحة الموظف" });
 
   const updatedName = "الاسم الاختباري المحدّث";
   await employee.call(staffPath, 403, { method: "PATCH", body: { displayName: updatedName } });
@@ -131,6 +162,7 @@ async function verifyAuth() {
   assert.ok(!swapped.canIssue && swapped.canRedeem);
   await manager.call(staffPath, 204, { method: "PATCH", body: { active: false } });
   await employee.call("/api/auth/session", 403);
+  await employee.call("/employee", 307, { redirectTo: "/login" });
   await signInEmployee(browser(), permanentPassword, 401);
 
   await manager.call(staffPath, 204, { method: "PATCH", body: { active: true } });
@@ -146,7 +178,10 @@ async function verifyAuth() {
   await employee.call("/api/auth/logout", 204, { method: "POST" });
   await employee.call("/api/auth/session", 401);
 
-  console.log("PASS: actual Supabase Auth, manager bootstrap, staff routes, temporary password, and session revocation.");
+  await employee.call("/change-password", 307, { redirectTo: "/login" });
+  await employee.call("/login", 200, { pageTitle: "تسجيل الدخول" });
+
+  console.log("PASS: actual Supabase Auth, manager bootstrap, staff routes, temporary password, session revocation, and protected page redirects.");
 }
 
 const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", "55330"], {

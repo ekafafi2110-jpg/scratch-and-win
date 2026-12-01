@@ -1,6 +1,6 @@
 const noStore = { "Cache-Control": "no-store" };
 
-class HttpProblem extends Error {
+export class HttpProblem extends Error {
   constructor(readonly status: number, readonly code: string) {
     super(code);
   }
