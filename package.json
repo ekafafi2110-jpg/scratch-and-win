@@ -8,12 +8,18 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:local": "node scripts/supabase-local.mjs",
+    "auth:bootstrap": "node scripts/bootstrap-manager.mjs",
+    "test:auth:local": "node scripts/auth-integration.mjs"
   },
   "dependencies": {
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.120.0",
     "next": "16.4.6",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "server-only": "0.0.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.3",
@@ -25,5 +31,8 @@
     "tailwindcss": "4.3.3",
     "typescript": "^5.0.0",
     "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=22.18.0"
   }
 }

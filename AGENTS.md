@@ -4,7 +4,8 @@
 
 - This repository is the independent `scratch-and-win` foundation. It is not part of or connected to the Karaz and Enab project.
 - Each copy of this starter serves one store. Keep store-specific presentation configurable so the foundation can be copied for another store.
-- This SCR-01 phase establishes the technical foundation only. Do not add final campaign screens, scratch-card gameplay, authentication, persistence, databases, Supabase, Vercel setup, or integrations unless a later approved scope asks for them.
+- SCR-02 adds the single-store Supabase schema, staff authorization, and server-side Auth routes. Campaign operations, scratch-card gameplay, final screens, and hosting require later approved scope.
+- Use the local scratch-and-win Supabase stack for development and tests. Cloud changes require explicit approval.
 - Prefer free development and CI tooling. Do not add paid services or require a paid plan.
 - Keep secrets out of source control. Add names only to `.env.example`; never put real credentials there.
 

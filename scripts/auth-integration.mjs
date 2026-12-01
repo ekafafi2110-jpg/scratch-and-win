@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { setTimeout } from "node:timers/promises";
+import { createClient } from "@supabase/supabase-js";
+import { bootstrapManager } from "./bootstrap-manager.mjs";
+import { localSupabaseSettings } from "./supabase-local.mjs";
+
+const { url, publishableKey, secretKey } = localSupabaseSettings();
+const origin = "http://127.0.0.1:55330";
+const clientOptions = { auth: { persistSession: false, autoRefreshToken: false } };
+const password = () => `Aa1-${randomBytes(24).toString("base64url")}`;
+
+function browser(cookies = new Map()) {
+  return {
+    copy() { return browser(new Map(cookies)); },
+    async call(path, status, { method = "GET", body, rejectOrigin = false } = {}) {
+      const response = await fetch(new URL(path, origin), {
+        method,
+        headers: {
+          ...(method === "GET" ? {} : { Origin: rejectOrigin ? "http://wrong.invalid" : origin }),
+          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+          Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join("; "),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(20_000),
+      });
+      for (const header of response.headers.getSetCookie()) {
+        const cookie = /^(.*?)=([^;]*)/.exec(header);
+        if (!cookie) continue;
+        if (/;\s*Max-Age=0(?:;|$)/i.test(header)) cookies.delete(cookie[1]);
+        else {
+          assert.ok(/;\s*HttpOnly(?:;|$)/i.test(header), "Session cookies are HttpOnly");
+          cookies.set(cookie[1], cookie[2]);
+        }
+      }
+      const data = response.status === 204 ? null : await response.json();
+      const accepted = Array.isArray(status) ? status : [status];
+      assert.ok(accepted.includes(response.status),
+        `${method} ${path}: expected ${accepted.join(" or ")}, got ${response.status}${data?.error ? ` (${data.error})` : ""}`);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      return data;
+    },
+  };
+}
+
+async function verifyAuth() {
+  const admin = createClient(url, secretKey, clientOptions);
+  const anon = createClient(url, publishableKey, clientOptions);
+  const managerPassword = password();
+
+  const { error: signupError } = await anon.auth.signUp({
+    email: "forbidden@staff.scratch-and-win.invalid", password: password(),
+  });
+  assert.equal(signupError?.code, "signup_disabled", "Provider rejects self-signup");
+
+  const managerId = await bootstrapManager(admin, "synthetic-manager", managerPassword);
+  await assert.rejects(() => bootstrapManager(admin, "synthetic-manager-two", password()), /already exists/);
+
+  const manager = browser();
+  await manager.call("/api/staff", 401);
+  await manager.call("/api/auth/login", 403, { method: "POST", rejectOrigin: true });
+  const managerAccess = await manager.call("/api/auth/login", 200, {
+    method: "POST", body: { username: " Synthetic-Manager ", password: managerPassword },
+  });
+  assert.deepEqual(managerAccess, {
+    userId: managerId, role: "manager", mustChangePassword: false, canIssue: true, canRedeem: true,
+  });
+
+  const employee = browser();
+  const username = "synthetic-employee";
+  const newEmployee = await manager.call("/api/staff", 200, { method: "POST", body: { username } });
+  assert.equal(typeof newEmployee.temporaryPassword, "string");
+  const staffPath = `/api/staff/${newEmployee.userId}`;
+  await manager.call("/api/staff", 409, { method: "POST", body: { username } });
+  const listed = await manager.call("/api/staff", 200);
+  assert.deepEqual(listed.employees, [{
+    id: newEmployee.userId,
+    username,
+    active: true,
+    must_change_password: true,
+    staff_permissions: { can_issue: false, can_redeem: false },
+  }]);
+
+  await manager.call(staffPath, 204, { method: "PATCH", body: { canIssue: true } });
+  const signInEmployee = (actor, suppliedPassword, status = 200) => actor.call("/api/auth/login", status, {
+    method: "POST", body: { username, password: suppliedPassword },
+  });
+  const pending = await signInEmployee(employee, newEmployee.temporaryPassword);
+  assert.ok(pending.mustChangePassword && !pending.canIssue && !pending.canRedeem);
+  await employee.call("/api/staff", 403);
+  await employee.call(staffPath, 403, { method: "PATCH", body: { canRedeem: true } });
+
+  const permanentPassword = password();
+  await employee.call("/api/auth/password", 400, {
+    method: "POST", body: { currentPassword: password(), newPassword: permanentPassword },
+  });
+  const oldTemporarySession = employee.copy();
+  await employee.call("/api/auth/password", 204, {
+    method: "POST", body: { currentPassword: newEmployee.temporaryPassword, newPassword: permanentPassword },
+  });
+  await oldTemporarySession.call("/api/auth/session", [401, 403]);
+  await signInEmployee(employee, newEmployee.temporaryPassword, 401);
+  const ready = await signInEmployee(employee, permanentPassword);
+  assert.ok(!ready.mustChangePassword && ready.canIssue && !ready.canRedeem);
+
+  await manager.call(staffPath, 204, { method: "PATCH", body: { canIssue: false, canRedeem: true } });
+  const swapped = await employee.call("/api/auth/session", 200);
+  assert.ok(!swapped.canIssue && swapped.canRedeem);
+  await manager.call(staffPath, 204, { method: "PATCH", body: { active: false } });
+  await employee.call("/api/auth/session", 403);
+  await signInEmployee(browser(), permanentPassword, 401);
+
+  await manager.call(staffPath, 204, { method: "PATCH", body: { active: true } });
+  await employee.call("/api/auth/session", 403);
+  const reenabled = await signInEmployee(employee, permanentPassword);
+  assert.ok(!reenabled.canIssue && reenabled.canRedeem);
+
+  const reset = await manager.call(`${staffPath}/reset-password`, 200, { method: "POST" });
+  await employee.call("/api/auth/session", [401, 403]);
+  await signInEmployee(browser(), permanentPassword, 401);
+  const resetPending = await signInEmployee(employee, reset.temporaryPassword);
+  assert.ok(resetPending.mustChangePassword && !resetPending.canRedeem);
+  await employee.call("/api/auth/logout", 204, { method: "POST" });
+  await employee.call("/api/auth/session", 401);
+
+  console.log("PASS: actual Supabase Auth, manager bootstrap, staff routes, temporary password, and session revocation.");
+}
+
+const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", "55330"], {
+  env: {
+    ...process.env,
+    SCRATCH_APP_ORIGIN: origin,
+    SCRATCH_SUPABASE_URL: url,
+    SCRATCH_SUPABASE_PUBLISHABLE_KEY: publishableKey,
+    SCRATCH_SUPABASE_SECRET_KEY: secretKey,
+  },
+  stdio: ["ignore", "ignore", "inherit"],
+});
+
+try {
+  let ready = false;
+  for (let attempt = 0; attempt < 40 && !ready; attempt += 1) {
+    if (app.exitCode !== null) throw new Error("The local Next.js server exited before becoming ready.");
+    ready = await fetch(`${origin}/`, { signal: AbortSignal.timeout(2_000) })
+      .then((response) => response.ok, () => false);
+    if (!ready) await setTimeout(500);
+  }
+  if (!ready) throw new Error("The local Next.js server did not become ready.");
+  await verifyAuth();
+} finally {
+  app.kill("SIGTERM");
+}
