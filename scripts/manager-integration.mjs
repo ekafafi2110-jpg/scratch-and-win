@@ -27,7 +27,7 @@ export async function verifyManager({ admin, actor, manager, managerDb, employee
   await employee.call(exportPath, 403);
   await anonymous.call("/manager/ledger", 307, { redirectTo: "/login" });
   await manager.call("/manager/staff", 200, { pageTitle: "إدارة الموظفين" });
-  await manager.call("/manager/campaigns", 200, { pageTitle: "لا توجد حملة مفعّلة في الفترة الحالية." });
+  await manager.call("/manager/campaigns", 200, { pageTitle: "الحملات" });
 
   const draft = await save(manager, 200, initial);
   const conflicting = await save(manager, 409, initial);
