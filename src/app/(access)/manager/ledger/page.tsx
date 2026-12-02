@@ -46,8 +46,8 @@ export default async function LedgerPage({ searchParams }: {
       </div>
       <section className="panel">
         <div className="table-tools">
-          <LedgerFilters filters={filters} key={query.toString()} />
-          {ledger && <LedgerExport query={query.toString()} key={query.toString()} />}
+          <LedgerFilters filters={filters} key={`filters:${query}`} />
+          {ledger && <LedgerExport query={query.toString()} key={`export:${query}`} />}
         </div>
         {!filters.valid && <p className="notice notice-error" role="alert">حدّد تاريخ بداية وتاريخ نهاية صالحين.</p>}
         {ledger && ledger.rows.length === 0 && <p className="empty-state">لا توجد سجلات في النتائج الحالية.</p>}
