@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { canPublish, newDraft, parseDraft, type CampaignDraft, type Prize } from "./campaign";
-import { decimalUnits, localToday, parseHours, showHours } from "./presentation";
+import { canPublish, currentCampaign, newDraft, parseDraft, type Campaign, type CampaignDraft, type Prize } from "./campaign";
+import { campaignPeriod, decimalUnits, displayDate, displayPercent, localToday, money, parseHours, showHours } from "./presentation";
 import { ledgerFilters } from "./report";
 
 const voucher: Prize = {
@@ -69,5 +69,29 @@ describe("manager input formatting", () => {
     expect(ledgerFilters(new URLSearchParams("period=range&from=2026-03-01&to=2026-03-01&mode=redemptions&q=INV"))).toMatchObject({
       from: "2026-03-01", to: "2026-03-01", mode: "redemptions", search: "INV", valid: true,
     });
+  });
+});
+
+describe("campaign schedule and display", () => {
+  it("selects the active schedule at its start and excludes paused and cancelled campaigns", () => {
+    const starts_at = "2026-12-02T09:00:00Z";
+    const ends_at = "2026-12-03T09:00:00Z";
+    const active: Campaign = { id: "active", name: "Active", starts_at, ends_at, issuance_paused: false, cancelled_at: null };
+    const paused = { ...active, id: "paused", issuance_paused: true };
+    const cancelled = { ...paused, id: "cancelled", cancelled_at: ends_at };
+    const upcoming = { ...active, id: "next", starts_at: ends_at, ends_at: null };
+    expect(currentCampaign([upcoming, paused, cancelled, active], Date.parse(starts_at))).toBe(active);
+    expect(currentCampaign([active, upcoming], Date.parse(ends_at))).toBe(upcoming);
+    expect(currentCampaign([paused, cancelled], Date.parse(starts_at))).toBeUndefined();
+  });
+
+  it("formats amounts, percentages, dates and Amman periods with Latin digits", () => {
+    const start = "2026-12-01T21:05:00Z";
+    expect(money(5250)).toBe("5.250 د.أ");
+    expect(displayPercent(15)).toBe("15%");
+    expect(displayDate(start)).toBe("02/12/2026");
+    expect(campaignPeriod(start, "2026-12-02T12:15:00Z"))
+      .toBe("من 02/12/2026 00:05 إلى 02/12/2026 15:15 (بتوقيت عمّان)");
+    expect(campaignPeriod(start, null)).toBe("من 02/12/2026 00:05 إلى أجل مفتوح (بتوقيت عمّان)");
   });
 });

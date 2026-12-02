@@ -188,15 +188,16 @@ async function verifyAuth() {
   assert.ok(!managerSignIn.error);
   const { data: managerContext, error: managerContextError } = await managerDb.rpc("scr02_auth_context").single();
   assert.ok(!managerContextError && managerContext?.session_id);
+  const actor = { p_actor: managerId, p_actor_session: managerContext.session_id };
   await verifyScratch({
-    admin, managerDb, actor: { p_actor: managerId, p_actor_session: managerContext.session_id },
+    admin, managerDb, actor,
     browser, employee, origin,
     signInManager: (client) => client.call("/api/auth/login", 200, {
       method: "POST", body: { username: "synthetic-manager", password: managerPassword },
     }),
   });
 
-  await verifyManager({ manager, managerDb, employee, anonymous: browser() });
+  await verifyManager({ admin, actor, manager, managerDb, employee, anonymous: browser() });
   await manager.call(staffPath, 204, { method: "PATCH", body: {
     username: "updated-employee", canIssue: true, canRedeem: true,
   } });

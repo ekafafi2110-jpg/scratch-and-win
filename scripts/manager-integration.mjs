@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
-export async function verifyManager({ manager, managerDb, employee, anonymous }) {
+export async function verifyManager({ admin, actor, manager, managerDb, employee, anonymous }) {
   const path = "/api/manager/campaigns";
   const exportPath = "/api/manager/ledger/export";
   const save = (client, status, body) => client.call(path, status, { method: "POST", body });
@@ -27,7 +27,7 @@ export async function verifyManager({ manager, managerDb, employee, anonymous })
   await employee.call(exportPath, 403);
   await anonymous.call("/manager/ledger", 307, { redirectTo: "/login" });
   await manager.call("/manager/staff", 200, { pageTitle: "إدارة الموظفين" });
-  await manager.call("/manager/campaigns", 200, { pageTitle: "إعدادات الحملة" });
+  await manager.call("/manager/campaigns", 200, { pageTitle: "لا توجد حملة مفعّلة في الفترة الحالية." });
 
   const draft = await save(manager, 200, initial);
   const conflicting = await save(manager, 409, initial);
@@ -39,19 +39,70 @@ export async function verifyManager({ manager, managerDb, employee, anonymous })
   const batch = await save(manager, 200, { action: "publish", campaignId: null, revision: saved.revision });
   assert.equal(batch.version, 1);
   await save(manager, 409, { action: "publish", campaignId: null, revision: saved.revision });
-  await verifyInventory({ manager, managerDb, employee, anonymous, batch });
-  await save(manager, 204, { action: "pause", campaignId: batch.campaign_id, paused: true, reason: "اختبار" });
-  const { data: campaign, error: lookupError } = await managerDb.from("campaigns").select("issuance_paused")
-    .eq("id", batch.campaign_id).single();
-  assert.ok(!lookupError && campaign.issuance_paused);
+  const campaignId = batch.campaign_id;
+  const cancel = { action: "cancel", campaignId, reason: "  إغلاق الحملة التجريبية  " };
+  const pause = { action: "pause", campaignId, paused: true, reason: "اختبار الإيقاف المؤقت" };
+  const resume = { ...pause, paused: false, reason: "اختبار الاستئناف" };
+  await manager.call("/manager/campaigns", 200, { pageTitle: content.settings.name });
+
+  const replacement = await save(manager, 200, { ...initial, content: {
+    ...content, settings: { ...content.settings, name: "حملة بديلة" }, counts: { standard: 2, premium: 1 },
+  } });
+  const publishReplacement = { action: "publish", campaignId: null, revision: replacement.revision };
+  assert.equal((await save(manager, 409, publishReplacement)).error, "campaign_schedule_conflict");
+
+  await save(employee, 403, cancel);
+  await save(manager, 400, { ...cancel, reason: " " });
+  await verifyInventory({ manager, managerDb, employee, anonymous, batch, changeIssuance: async () => {
+    await save(manager, 204, pause);
+    await save(manager, 204, resume);
+    await save(manager, 204, pause);
+
+    const outcomes = await Promise.all([
+      save(manager, [200, 409], publishReplacement),
+      save(manager, [204, 409], resume),
+    ]);
+    const [published, resumed] = outcomes;
+    assert.equal(outcomes.filter(result => result?.error === "campaign_schedule_conflict").length, 1);
+    if (resumed === null) {
+      assert.equal(published.error, "campaign_schedule_conflict");
+      await save(manager, 204, pause);
+      await save(manager, 200, publishReplacement);
+    } else {
+      assert.equal(resumed.error, "campaign_schedule_conflict");
+      assert.equal(published.version, 1);
+    }
+
+    await save(manager, 204, cancel);
+    await save(manager, 204, cancel);
+    assert.equal((await save(manager, 409, resume)).error, "campaign_cancelled");
+    const { data: campaign, error: lookupError } = await managerDb.from("campaigns")
+      .select("issuance_paused,cancelled_at").eq("id", campaignId).single();
+    assert.ok(!lookupError && campaign.issuance_paused && campaign.cancelled_at);
+    const { data: audit, error: auditError } = await managerDb.from("audit_events").select("actor_id,details")
+      .eq("action", "campaign.issuance_changed").eq("details->>campaign_id", campaignId);
+    assert.ok(!auditError);
+    assert.ok(audit.some(event => event.actor_id === actor.p_actor && event.details.paused === false
+      && event.details.reason === resume.reason));
+    const cancellation = audit.filter(event => event.details.cancelled);
+    assert.equal(cancellation.length, 1);
+    assert.equal(cancellation[0].actor_id, actor.p_actor);
+    assert.equal(cancellation[0].details.reason, cancel.reason.trim());
+
+    const { error } = await admin.rpc("scr03_publish_version", {
+      ...actor, p_campaign: campaignId, p_name: null, p_starts_at: null, p_ends_at: null,
+      p_prizes: [{ tier: "standard", name: "Voucher", kind: "voucher", value_fils: 1000, quantity: 1 }],
+    });
+    assert.equal(error?.code, "55000");
+  } });
   await manager.call(`/manager?campaign=${batch.campaign_id}`, 200, { pageTitle: "تنبيهات المخزون" });
   await manager.call(`/manager/campaigns?campaign=${batch.campaign_id}`, 200, { pageTitle: content.settings.name });
   await manager.call("/manager/ledger?mode=redemptions&q=FLOW-CHECKOUT", 200, { pageTitle: "FLOW-CHECKOUT" });
   await manager.call(`${exportPath}?mode=redemptions&q=FLOW-CHECKOUT`, 200, { xlsx: true });
-  console.log("PASS: manager routes, stale drafts, matched distribution, campaign pause, real ledger and XLSX export.");
+  console.log("PASS: manager routes, stale drafts, matched distribution, campaign pause, concurrent publish vs resume, permanent cancellation, real ledger and XLSX export.");
 }
 
-async function verifyInventory({ manager, managerDb, employee, anonymous, batch }) {
+async function verifyInventory({ manager, managerDb, employee, anonymous, batch, changeIssuance }) {
   const path = "/api/manager/inventory";
   const post = (client, status, body, options = {}) => client.call(path, status, { method: "POST", body, ...options });
   const release = { action: "release", versionId: batch.version_id, tier: "standard", reason: "  اختبار تحرير الاحتياطي  " };
@@ -64,7 +115,8 @@ async function verifyInventory({ manager, managerDb, employee, anonymous, batch 
     method: "POST", body: { campaignId: batch.campaign_id, receiptNumber, netAmountFils: 5010 },
   });
   await issue("MANAGER-STOCK-1", 428);
-  assert.equal((await issue("MANAGER-STOCK-1")).status, "issued");
+  const issued = await issue("MANAGER-STOCK-1");
+  assert.equal(issued.status, "issued");
   assert.equal((await issue("MANAGER-STOCK-2")).status, "issued");
   const pending = await issue("MANAGER-STOCK-3");
   assert.equal(pending.status, "stock_exhausted");
@@ -73,6 +125,30 @@ async function verifyInventory({ manager, managerDb, employee, anonymous, batch 
   const unavailable = await post(manager, 409, settle);
   assert.equal(unavailable.error, "incident_stock_exhausted");
   await manager.call(`/manager?campaign=${batch.campaign_id}`, 200, { pageTitle: "MANAGER-STOCK-3" });
+
+  const open = new URL(issued.open_url);
+  const token = new URLSearchParams(open.hash.slice(1)).get("open");
+  const { data: original, error: originalError } = await managerDb.from("cards").select("scratch_expires_at")
+    .eq("id", issued.card_id).single();
+  assert.ok(!originalError && original.scratch_expires_at);
+  await changeIssuance();
+  assert.equal((await issue("MANAGER-AFTER-CANCEL")).status, "campaign_unavailable");
+
+  const revealed = await anonymous.call("/api/scratch", 200, {
+    method: "POST", body: { token, progressBasisPoints: 6000 },
+  });
+  assert.equal(revealed.status, "revealed");
+  const { data: card, error: cardError } = await managerDb.from("cards")
+    .select("scratch_expires_at,revealed_at,redeem_expires_at").eq("id", issued.card_id).single();
+  assert.ok(!cardError);
+  assert.equal(card.scratch_expires_at, original.scratch_expires_at);
+  assert.equal(Date.parse(card.redeem_expires_at) - Date.parse(card.revealed_at), 7 * 86400 * 1000);
+  const redeemed = await manager.call("/api/scratch/redeem", 200, {
+    method: "POST", body: { action: "confirm", token: revealed.redeem_token,
+      receiptNumber: "MANAGER-AFTER-CANCEL-REDEEM", eligibleAmountFils: 5000 },
+  });
+  assert.equal(redeemed.status, "redeemed");
+  assert.equal(redeemed.applied_amount_fils, 1255);
 
   assert.deepEqual(await post(manager, 200, release), { released: 1 });
   assert.deepEqual(await post(manager, 200, release), { released: 0 });
@@ -92,5 +168,5 @@ async function verifyInventory({ manager, managerDb, employee, anonymous, batch 
   assert.equal(settlements.length, 1);
   assert.equal(settlements[0].actor_id, userId);
   assert.ok(settlements[0].details.card_id);
-  console.log("PASS: manager-only reserve release and settlement, depleted stock, retries, and SCR-03 audit records.");
+  console.log("PASS: manager-only reserve release and settlement, post-cancellation scratch, redemption with original deadlines, recorded entitlement settlement, and audit records.");
 }

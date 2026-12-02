@@ -16,8 +16,8 @@ export function LedgerFilters({ filters }: { filters: ReturnType<typeof ledgerFi
       </div>
       <input type="hidden" name="period" value={period ? "range" : "today"} />
       {period && <div className="date-fields">
-        <label>من <input type="date" name="from" className="field" defaultValue={filters.from} required /></label>
-        <label>إلى <input type="date" name="to" className="field" defaultValue={filters.to} required /></label>
+        <label>من <input type="date" lang="en-GB" name="from" className="field" defaultValue={filters.from} required /></label>
+        <label>إلى <input type="date" lang="en-GB" name="to" className="field" defaultValue={filters.to} required /></label>
       </div>}
       <label className="search-control"><span className="sr-only">ابحث برقم البطاقة أو الفاتورة أو اسم الموظف</span>
         <Search size={19} aria-hidden="true" />

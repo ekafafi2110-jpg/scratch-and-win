@@ -60,8 +60,7 @@ svg { flex-shrink: 0; }
 .brand-copy { display: grid; justify-items: center; line-height: 1.05; gap: .25rem; }
 .brand-copy strong { font-size: clamp(1.55rem, 5vw, 2.05rem); font-weight: 900; letter-spacing: -.04em; }
 .brand-copy > span { background: var(--berry); color: white; border-radius: 999px; padding: .22rem .6rem .29rem; font-size: .7rem; font-weight: 700; }
-.brand-fruit { display: flex; direction: ltr; align-items: flex-end; font-size: 1.7rem; letter-spacing: -.75rem; padding-inline-end: .55rem; }
-.brand-fruit span + span { margin-bottom: -.3rem; }
+.brand-logo { width: clamp(3.5rem, 10vw, 4.5rem); height: auto; flex-shrink: 0; }
 .header-actions { display: flex; gap: .55rem; grid-column: 3; grid-row: 1; justify-self: end; align-items: center; }
 .icon-button {
   min-width: 2.65rem; min-height: 2.65rem; display: inline-grid; place-content: center;
@@ -190,6 +189,13 @@ label > .field { display: block; margin-top: .3rem; }
 .campaign-tabs, .ledger-tabs { margin: .75rem 0; }
 .campaign-tabs svg { width: 16px; }
 .campaign-selector { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; padding: .65rem .85rem; }
+.campaign-selector { justify-content: space-between; }
+.campaign-selector > label { flex: 1 1 14rem; max-width: 25rem; min-width: 0; }
+.campaign-create { min-height: 3rem; font-size: 1rem; flex-grow: 1; }
+.campaign-summary { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; margin-block: .65rem; }
+.campaign-summary h2 { font-weight: 800; }
+.campaign-summary p { margin-block-start: .2rem; }
+
 .filter-form { display: flex; gap: .5rem; align-items: end; flex-wrap: wrap; }
 .filter-form label { flex: 1; }
 .filter-form .field { min-width: min(9rem, 100%); }
@@ -219,6 +225,9 @@ label > .field { display: block; margin-top: .3rem; }
 :where(.schedule, .eligibility) legend svg { display: inline; }
 .tier-rule { display: grid; grid-template-columns: auto minmax(0, .8fr) minmax(0, 1fr); gap: .45rem; align-items: end; padding: .45rem; border-radius: .65rem; }
 .tier-rule span { align-self: center; font-size: .8rem; font-weight: 650; }
+.currency-field { display: flex; align-items: center; gap: .3rem; white-space: nowrap; }
+.currency-field .field { min-width: 0; }
+
 .compact-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
 .table-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; justify-content: space-between; margin-block-end: .8rem; }
 .search-control { position: relative; flex: 1 1 14rem; min-width: 0; }
@@ -254,7 +263,7 @@ label > .field { display: block; margin-top: .3rem; }
 .access-card { width: min(100%, 29rem); overflow: hidden; border: 1px solid white; border-radius: 1.6rem; box-shadow: 0 10px 35px #6b18312a; background: linear-gradient(#fff8fa, #fdf0f5); }
 .access-brand { display: flex; justify-content: center; padding-block: 1.15rem 1.55rem; }
 .access-brand .brand-copy strong { font-size: 2.1rem; }
-.access-brand .brand-fruit { font-size: 2.1rem; }
+.access-brand .brand-logo { width: 4.5rem; }
 .access-body { padding: 1.3rem clamp(1rem, 5vw, 2.1rem); }
 .access-title, .access-subtitle { justify-content: center; text-align: center; }
 .auth-form { margin-top: 1rem; display: grid; gap: .78rem; }

@@ -43,7 +43,14 @@ export type Campaign = {
   starts_at: string | null;
   ends_at: string | null;
   issuance_paused: boolean;
+  cancelled_at: string | null;
 };
+export function currentCampaign(campaigns: Campaign[], now = Date.now()) {
+  return campaigns.find(campaign => !campaign.cancelled_at && !campaign.issuance_paused
+    && campaign.starts_at && Date.parse(campaign.starts_at) <= now
+    && (!campaign.ends_at || Date.parse(campaign.ends_at) > now));
+}
+
 export type CampaignWorkspace = {
   content: CampaignDraft;
   version: number;

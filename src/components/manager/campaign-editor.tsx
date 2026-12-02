@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Gift, Layers, Settings2 } from "lucide-react";
 import { canPublish, parseDraft, type Campaign, type CampaignDraft, type CampaignWorkspace, type Prize } from "@/lib/manager/campaign";
 import { CampaignSettings } from "./campaign-settings";
@@ -15,6 +15,8 @@ const tabs = [
   { id: "settings", label: "الإعدادات", icon: Settings2 },
 ] as const;
 
+export type IssuanceAction = "pause" | "resume" | "cancel";
+
 export type EditorTab = typeof tabs[number]["id"];
 const endpoint = "/api/manager/campaigns";
 
@@ -22,6 +24,7 @@ export function CampaignEditor({ campaign, workspace, initialTab }: {
   campaign: Campaign | null; workspace: CampaignWorkspace; initialTab: EditorTab;
 }) {
   const router = useRouter();
+  const selection = useSearchParams().get("campaign");
   const [tab, setTab] = useState(initialTab);
   const [draft, setDraft] = useState(workspace.content);
   const [revision, setRevision] = useState(workspace.revision);
@@ -29,6 +32,7 @@ export function CampaignEditor({ campaign, workspace, initialTab }: {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [paused, setPaused] = useState(campaign?.issuance_paused ?? false);
+  const [cancelled, setCancelled] = useState(Boolean(campaign?.cancelled_at));
   const [previews, setPreviews] = useState(workspace.imageUrls);
   const campaignId = campaign?.id ?? null;
 
@@ -91,11 +95,20 @@ export function CampaignEditor({ campaign, workspace, initialTab }: {
     });
   }
 
-  async function changePause(reason: string) {
+  function changeIssuance(action: IssuanceAction, reason: string) {
     return run(async () => {
-      await sendManager(endpoint, { action: "pause", campaignId, paused: !paused, reason });
-      setPaused(!paused);
-      setNotice(paused ? "استؤنف إصدار البطاقات." : "أُوقف إصدار البطاقات.");
+      if (action === "cancel") {
+        await sendManager(endpoint, { action, campaignId, reason });
+        setCancelled(true);
+        setPaused(true);
+        setNotice("أُلغيت الحملة نهائيًا.");
+      } else {
+        await sendManager(endpoint, { action: "pause", campaignId, paused: action === "pause", reason });
+        setPaused(action === "pause");
+        setNotice(action === "pause" ? "أُوقف الإصدار مؤقتًا." : "استؤنف إصدار البطاقات.");
+      }
+      if (selection !== campaignId) router.replace(`/manager/campaigns?campaign=${campaignId}&tab=settings`);
+      else router.refresh();
     });
   }
 
@@ -109,14 +122,14 @@ export function CampaignEditor({ campaign, workspace, initialTab }: {
       </nav>
       {error && <p className="notice notice-error" role="alert">{error}</p>}
       {notice && <p className="notice notice-success" role="status">{notice}</p>}
-      <fieldset disabled={busy} className="editor-fields">
+      <fieldset disabled={busy || cancelled} className="editor-fields">
         <legend className="sr-only">إعدادات الحملة</legend>
         {tab === "prizes" && <PrizeEditor prizes={draft.prizes} previews={previews} savePrize={savePrize} />}
         {tab === "distribution" && <Distribution draft={draft} onChange={setDraft} save={saveDraft} publish={publish}
           version={workspace.version} />}
         {tab === "settings" && <CampaignSettings value={draft.settings}
           onChange={settings => setDraft({ ...draft, settings })} save={saveDraft}
-          published={campaign !== null} paused={paused} changePause={changePause} />}
+          published={campaign !== null} paused={paused} cancelled={cancelled} changeIssuance={changeIssuance} />}
       </fieldset>
     </div>
   );

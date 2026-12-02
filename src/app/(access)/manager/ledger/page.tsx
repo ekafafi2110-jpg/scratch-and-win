@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ReceiptText, Ticket } from "lucide-react";
 import { PageHeading } from "@/components/manager/page-heading";
 import { LedgerExport, LedgerFilters } from "@/components/manager/ledger-controls";
-import { cardStates, displayTime, money } from "@/lib/manager/presentation";
+import { cardStates, displayDate, displayNumber, displayTime, money } from "@/lib/manager/presentation";
 import { ledgerFilters, pageSize, type LedgerRow } from "@/lib/manager/report";
 import { getLedger, pageManager } from "@/lib/manager/server";
 
@@ -36,7 +36,7 @@ export default async function LedgerPage({ searchParams }: {
       <div className="metric-grid ledger-metrics">
         {ledger && <>
           <article className="metric metric-rose"><Ticket aria-hidden="true" /><div>
-            <span>{isGrant ? "البطاقات الممنوحة" : "الجوائز المستبدلة"}</span><strong>{ledger.count.toLocaleString("ar-JO")}</strong>
+            <span>{isGrant ? "البطاقات الممنوحة" : "الجوائز المستبدلة"}</span><strong>{displayNumber(ledger.count)}</strong>
           </div></article>
           <article className="metric metric-lavender"><ReceiptText aria-hidden="true" /><div>
             <span>{isGrant ? "مبالغ الفواتير المرتبطة بالمنح" : "إجمالي الخصم الفعلي للفترة"}</span>
@@ -49,6 +49,7 @@ export default async function LedgerPage({ searchParams }: {
           <LedgerFilters filters={filters} key={`filters:${query}`} />
           {ledger && <LedgerExport query={query.toString()} key={`export:${query}`} />}
         </div>
+        {filters.valid && filters.period && <p className="panel-note">من <bdi>{displayDate(filters.from)}</bdi> إلى <bdi>{displayDate(filters.to)}</bdi></p>}
         {!filters.valid && <p className="notice notice-error" role="alert">حدّد تاريخ بداية وتاريخ نهاية صالحين.</p>}
         {ledger && ledger.rows.length === 0 && <p className="empty-state">لا توجد سجلات في النتائج الحالية.</p>}
         {ledger && ledger.rows.length > 0 && <LedgerTable rows={ledger.rows} isGrant={isGrant} />}
@@ -91,12 +92,12 @@ function LedgerDetails({ row }: { row: LedgerRow }) {
     {row.original_status === "cancelled" && <><dt>حالة الإغلاق</dt><dd>ملغاة</dd></>}
     <dt>فاتورة الإصدار</dt><dd><bdi>{row.issue_receipt}</bdi> · {money(row.issue_amount_fils)}</dd>
     <dt>موظف الإصدار</dt><dd>{row.issuer}</dd>
-    <dt>وقت الإصدار</dt><dd>{displayTime(row.issued_at)}</dd>
+    <dt>وقت الإصدار</dt><dd><bdi dir="ltr">{displayTime(row.issued_at)}</bdi></dd>
     {row.prize_name && <><dt>الجائزة</dt><dd>{row.prize_name}</dd></>}
     {row.redeemed_at && <>
       <dt>فاتورة الاستبدال</dt><dd><bdi>{row.redeem_receipt ?? "—"}</bdi> · {money(row.purchase_net_fils)}</dd>
       <dt>موظف الاستبدال</dt><dd>{row.redeemer ?? "—"}</dd>
-      <dt>وقت الاستبدال</dt><dd>{displayTime(row.redeemed_at)}</dd>
+      <dt>وقت الاستبدال</dt><dd><bdi dir="ltr">{displayTime(row.redeemed_at)}</bdi></dd>
       <dt>المبلغ المؤهل</dt><dd>{money(row.eligible_amount_fils)}</dd>
       <dt>الخصم الفعلي</dt><dd>{money(row.applied_amount_fils)}</dd>
     </>}

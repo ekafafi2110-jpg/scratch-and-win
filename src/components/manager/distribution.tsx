@@ -72,7 +72,7 @@ export function Distribution({ draft, onChange, save, publish, version }: {
       </p>
       <p className="panel-note">الاحتياطي منفصل عن عدد الكوبونات المتاحة للإصدار.</p>
       {!ready && draft.allocations.length > 0 && <p className="panel-note">
-        يتطلب النشر تطابق كميات الفئتين وكمية ممولة لكل جائزة. الحد الأقصى ١٠٠ ألف جائزة للدفعة.
+        يتطلب النشر تطابق كميات الفئتين وكمية ممولة لكل جائزة. الحد الأقصى 100 ألف جائزة للدفعة.
       </p>}
       <div className="button-row">
         <button type="button" className="button button-quiet" onClick={save}>حفظ توزيع المسودة</button>

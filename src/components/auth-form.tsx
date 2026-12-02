@@ -111,7 +111,7 @@ export function AuthForm({ mode }: { mode: keyof typeof forms }) {
           </div>
           {name === "newPassword" && (
             <p id="password-requirements" className="mt-1.5 text-sm leading-6 text-slate-600">
-              ١٢ حرفًا على الأقل وبحد أقصى ٧٢ بايت.
+              12 حرفًا على الأقل وبحد أقصى 72 بايت.
             </p>
           )}
         </div>

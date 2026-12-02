@@ -34,7 +34,7 @@ type Stock = { tier: Tier; funded: number; available: number; sealed_reserve: nu
 type Alert = { tier: Tier; kind: "stock_warning" | "stock_critical" | "stock_exhausted" };
 
 export async function getCampaigns(client: ManagerClient) {
-  const { data, error } = await client.from("campaigns").select("id,name,starts_at,ends_at,issuance_paused")
+  const { data, error } = await client.from("campaigns").select("id,name,starts_at,ends_at,issuance_paused,cancelled_at")
     .order("created_at", { ascending: false }).order("id").returns<Campaign[]>();
   if (error) managerProblem(error.code);
   return data;
@@ -89,6 +89,8 @@ export async function getWorkspace(client: ManagerClient, campaignId: string | n
 
 export function managerProblem(code?: string): never {
   if (code === "42501") problem(403, "manager_required");
+  if (code === "23P01") problem(409, "campaign_schedule_conflict");
+  if (code === "55000") problem(409, "campaign_cancelled");
   if (code === "40001") problem(409, "draft_conflict");
   if (code === "P0002") problem(404, "campaign_not_found");
   if (code === "22023" || code === "23514" || code === "22007" || code === "22008") problem(400, "invalid_campaign");
@@ -103,6 +105,13 @@ export async function campaignMutation(input: unknown) {
     problem(400, "invalid_campaign");
   }
   const actor = { ...actorArgs(access), p_campaign: data.campaignId };
+  if (data.action === "cancel") {
+    const reason = textValue(data.reason, 300);
+    if (!data.campaignId || !reason) problem(400, "invalid_campaign");
+    const { error } = await serviceClient().rpc("scr04_cancel_campaign", { ...actor, p_reason: reason });
+    if (error) managerProblem(error.code);
+    return;
+  }
   if (data.action === "pause") {
     const reason = textValue(data.reason, 300);
     if (!data.campaignId || typeof data.paused !== "boolean" || !reason) problem(400, "invalid_campaign");

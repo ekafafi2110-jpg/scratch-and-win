@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { Activity, BellRing, CircleX, Clock3, Gauge, Gift, Ticket } from "lucide-react";
 import { InventoryAction, InventoryFeedback } from "@/components/manager/inventory-action";
-import { displayTime, money } from "@/lib/manager/presentation";
+import { displayDate, displayNumber, displayPercent, displayTime, money } from "@/lib/manager/presentation";
 import { getPendingIncidents } from "@/lib/manager/inventory";
 import { PageHeading } from "@/components/manager/page-heading";
-import { tierNames } from "@/lib/manager/campaign";
+import { currentCampaign, tierNames } from "@/lib/manager/campaign";
 import { getCampaigns, getDashboard, pageManager } from "@/lib/manager/server";
 
 export const metadata = { title: "لوحة التحكم | مساحة المدير" };
@@ -14,10 +14,7 @@ export default async function ManagerDashboard({ searchParams }: { searchParams:
   const campaigns = await getCampaigns(client);
   const { campaign: requested, version: requestedVersion, incidents: requestedPage } = await searchParams;
   const page = /^[1-9]\d{0,5}$/.test(requestedPage ?? "") ? Number(requestedPage) : 1;
-  const currentTime = new Date().toISOString();
-  const activeCampaign = campaigns.find(c => !c.issuance_paused && c.starts_at && Date.parse(c.starts_at) <= Date.parse(currentTime)
-    && (!c.ends_at || Date.parse(c.ends_at) > Date.parse(currentTime)));
-  const campaign = campaigns.find(c => c.id === requested) ?? activeCampaign ?? campaigns[0];
+  const campaign = campaigns.find(c => c.id === requested) ?? currentCampaign(campaigns) ?? campaigns[0];
   const [{ stats, stock, alerts, version, batches }, incidents] = await Promise.all([
     getDashboard(client, access, campaign?.id ?? null, requestedVersion),
     campaign ? getPendingIncidents(client, campaign.id, page) : { rows: [], hasMore: false },
@@ -42,7 +39,7 @@ export default async function ManagerDashboard({ searchParams }: { searchParams:
         {metrics.map(({ label, value, icon: Icon, color }) => (
           <article className={`metric metric-${color}`} key={label}>
             <Icon aria-hidden="true" />
-            <div><span>{label}</span><strong>{value.toLocaleString("ar-JO")}</strong></div>
+            <div><span>{label}</span><strong>{displayNumber(value)}</strong></div>
           </article>
         ))}
       </div>
@@ -81,16 +78,16 @@ export default async function ManagerDashboard({ searchParams }: { searchParams:
               );
             })}
             {campaign && <a className="button button-quiet" href="#pending-entitlements">عرض الاستحقاقات المعلّقة</a>}
-            {!campaign && <Link className="button button-primary" href="/manager/campaigns?campaign=new">إنشاء حملة</Link>}
+            {!campaign && <Link className="button button-primary" href="/manager/campaigns?campaign=new">إنشاء حملة جديدة</Link>}
           </section>
           <section className="panel">
             <div className="section-heading"><Activity size={20} aria-hidden="true" /><h2>نشاط الحملات</h2></div>
-            <p className="panel-note">البطاقات الممنوحة خلال آخر ٧ أيام</p>
+            <p className="panel-note">البطاقات الممنوحة خلال آخر 7 أيام</p>
             <ul className="activity-list">
               {stats.activity.map((day, index) => (
                 <li key={day.day}>
-                  <span>{index === 0 ? "اليوم" : index === 1 ? "أمس" : day.day.slice(5).split("-").reverse().join("/")}</span>
-                  <meter min={0} max={maxDaily} value={day.issued} aria-label={`البطاقات في ${day.day}`} />
+                  <span>{index === 0 ? "اليوم" : index === 1 ? "أمس" : displayDate(day.day)}</span>
+                  <meter min={0} max={maxDaily} value={day.issued} aria-label={`البطاقات في ${displayDate(day.day)}`} />
                   <b>{day.issued}</b>
                 </li>
               ))}
@@ -119,8 +116,8 @@ export default async function ManagerDashboard({ searchParams }: { searchParams:
         </section>}
       </InventoryFeedback>
       <div className="rate-panel">
-        <div><span>البطاقات غير المستعملة</span><strong>{stats.unused.toLocaleString("ar-JO")}</strong></div>
-        <div><span>معدل الاستبدال</span><strong dir="ltr">{stats.redemptionRate.toLocaleString("ar-JO")}٪</strong></div>
+        <div><span>البطاقات غير المستعملة</span><strong>{displayNumber(stats.unused)}</strong></div>
+        <div><span>معدل الاستبدال</span><strong dir="ltr">{displayPercent(stats.redemptionRate)}</strong></div>
       </div>
     </>
   );

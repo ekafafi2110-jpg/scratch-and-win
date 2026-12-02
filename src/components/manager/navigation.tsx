@@ -8,7 +8,7 @@ import { AuthForm } from "../auth-form";
 
 const links = [
   { url: "/manager", label: "لوحة التحكم", icon: Gauge },
-  { url: "/manager/campaigns", label: "إعدادات الحملة", icon: Settings2 },
+  { url: "/manager/campaigns", label: "الحملة الحالية", icon: Settings2 },
   { url: "/manager/ledger", label: "كشف الحساب", icon: Ticket },
   { url: "/manager/staff", label: "إدارة الموظفين", icon: UsersRound },
 ];

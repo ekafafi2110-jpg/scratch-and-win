@@ -1,3 +1,5 @@
+import Image from "next/image";
+import logo from "../../public/karaz-enab-logo.png";
 import { getStoreName } from "@/lib/store-config";
 
 export function Brand() {
@@ -8,7 +10,7 @@ export function Brand() {
         <strong>{name}</strong>
         <span>نظام الكشط والربح</span>
       </div>
-      {name === "كرز وعنب" && <span className="brand-fruit" aria-hidden="true"><span>🍇</span><span>🍒</span></span>}
+      {name === "كرز وعنب" && <Image className="brand-logo" src={logo} alt="" sizes="(max-width: 640px) 64px, 72px" />}
     </div>
   );
 }

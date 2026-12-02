@@ -38,11 +38,11 @@ returns jsonb language sql as $$
   select scr03_redeem(pg_temp.id(actor), pg_temp.id(actor + 4), token, confirm, receipt, eligible, purchase)
 $$;
 
-insert into campaigns (id, name, starts_at, ends_at) values
-  (pg_temp.id(10), 'SCR-03 tests', now() - interval '1 hour', now() + interval '1 day'),
-  (pg_temp.id(20), 'Independent campaign', now() - interval '1 hour', null),
-  (pg_temp.id(30), 'Future campaign', now() + interval '1 hour', null),
-  (pg_temp.id(40), 'Closed campaign', now() - interval '2 hours', now() - interval '1 hour');
+insert into campaigns (id, name, starts_at, ends_at, issuance_paused) values
+  (pg_temp.id(10), 'SCR-03 tests', now() - interval '1 hour', now() + interval '1 day', false),
+  (pg_temp.id(20), 'Independent campaign', now() - interval '1 hour', now() + interval '1 hour', true),
+  (pg_temp.id(30), 'Future campaign', now() + interval '1 hour', null, true),
+  (pg_temp.id(40), 'Closed campaign', now() - interval '2 hours', now() - interval '1 hour', false);
 
 select lives_ok($$select scr03_publish_version(pg_temp.id(1), pg_temp.id(5), pg_temp.id(10), null, null, null,
   '[{"tier":"standard","kind":"voucher","name":"Voucher","value_fils":1000,"quantity":2,"reserve_quantity":1},
@@ -69,7 +69,11 @@ insert into prize_slots (prize_definition_id, ordinal) values (pg_temp.id(22), 1
 
 select is(pg_temp.issue('too-small', 4999)->>'status', 'ineligible', '4.999 JOD does not earn a card');
 select is((select count(*) from invoices where receipt_key = 'TOO-SMALL'), 0::bigint, 'No entitlement is recorded below minimum');
+update campaigns set issuance_paused = true where id = pg_temp.id(10);
+update campaigns set issuance_paused = false where id = pg_temp.id(30);
 select is(pg_temp.issue('future', 5000, pg_temp.id(30))->>'status', 'campaign_unavailable', 'Future campaign cannot issue');
+update campaigns set issuance_paused = true where id = pg_temp.id(30);
+update campaigns set issuance_paused = false where id = pg_temp.id(10);
 select is(pg_temp.issue('closed', 5000, pg_temp.id(40))->>'status', 'campaign_unavailable', 'Ended campaign cannot issue');
 select throws_ok($$select pg_temp.issue('no-issue', 5000, actor => 3)$$, '42501', null, 'Redemption-only staff cannot issue');
 select throws_ok($$select pg_temp.issue('locked', 5000, actor => 4)$$, '42501', null, 'Temporary credentials cannot issue');
@@ -164,8 +168,12 @@ select is(pg_temp.redeem((select data->>'redeem_token' from outcomes where name 
   (select data from outcomes where name = 'redeemed'), 'Identical redemption retry returns the recorded accounting result');
 select is(pg_temp.redeem((select data->>'redeem_token' from outcomes where name = 'revealed'), 'purchase-2', 500, 500)->>'status',
   'already_redeemed', 'Remaining voucher value cannot be redeemed on another receipt');
+update campaigns set issuance_paused = true where id = pg_temp.id(10);
+update campaigns set issuance_paused = false where id = pg_temp.id(20);
 select is(pg_temp.issue('PURCHASE-1', 5700, pg_temp.id(20))->>'status', 'receipt_conflict', 'New entitlement cannot use the pre-discount amount');
 select is(pg_temp.issue('PURCHASE-1', 5200, pg_temp.id(20))->>'status', 'issued', 'A qualifying receipt earns a card on actual net paid');
+update campaigns set issuance_paused = true where id = pg_temp.id(20);
+update campaigns set issuance_paused = false where id = pg_temp.id(10);
 
 insert into outcomes select 'premium-reveal', pg_temp.customer(data->>'open_token', 10000)
 from outcomes where name = 'premium';
@@ -191,6 +199,8 @@ select ok(not has_function_privilege('anon', 'public.scr03_customer(text,text,bo
   and has_function_privilege('service_role', 'public.scr03_customer(text,text,boolean,integer)', 'EXECUTE'),
   'Browser roles cannot bypass the server-side browser and staff guards');
 select ok(not has_schema_privilege('service_role', 'private', 'USAGE'), 'Server role has narrow RPC entry points');
+
+update campaigns set issuance_paused = true where id = pg_temp.id(10);
 
 -- Verify the real percentage boundaries and stock recovery for a ten-slot funded pool.
 insert into campaigns (id, name, starts_at) values (pg_temp.id(60), 'Stock threshold tests', now() - interval '1 hour');
@@ -229,6 +239,8 @@ select is(pg_temp.redeem((select data->>'redeem_token' from outcomes where name 
   'max-checkout', 2147483647, 2147483647)->>'applied_amount_fils', '2147483647',
   'Calculating a full discount at the supported invoice maximum cannot overflow');
 
+update campaigns set issuance_paused = true where id = pg_temp.id(60);
+update campaigns set issuance_paused = false where id = pg_temp.id(20);
 select lives_ok($$select scr03_pause_campaign(pg_temp.id(1), pg_temp.id(5), pg_temp.id(20), true, 'Stop advertising')$$,
   'Manager may stop further issuance');
 select is(pg_temp.issue('paused', 5000, pg_temp.id(20))->>'status', 'campaign_unavailable', 'Paused campaign cannot issue');

@@ -3,12 +3,12 @@
 import { useState, type FormEvent } from "react";
 import { Gift, ImagePlus, Pencil, Plus, Tag, Ticket } from "lucide-react";
 import { prizeKinds, type Prize, type PrizeKind } from "@/lib/manager/campaign";
-import { decimalUnits, money, showUnits } from "@/lib/manager/presentation";
+import { decimalUnits, displayPercent, money, showUnits } from "@/lib/manager/presentation";
 import { managerResponse, messageOf } from "./request";
 
 function prizeDetail(prize: Prize) {
   if (prize.kind === "voucher") return money(prize.valueFils);
-  if (prize.kind === "percentage_discount") return `${(prize.discountBasisPoints ?? 0) / 100}٪`;
+  if (prize.kind === "percentage_discount") return displayPercent((prize.discountBasisPoints ?? 0) / 100);
   return prize.costFils === null ? "صنف مجاني" : `التكلفة ${money(prize.costFils)}`;
 }
 
@@ -78,7 +78,7 @@ function PrizeForm({ prize, previews, onSave, onCancel }: {
       let uploaded = image;
       const file = removeImage ? undefined : chosenFile;
       if (kind === "free_item" && file instanceof File && file.size > 0 && file !== uploaded?.file) {
-        if (file.size > 2 * 1024 * 1024) throw new Error("الحد الأقصى لحجم الصورة ٢ ميغابايت.");
+        if (file.size > 2 * 1024 * 1024) throw new Error("الحد الأقصى لحجم الصورة 2 ميغابايت.");
         const { path } = await managerResponse<{ path: string }>(await fetch("/api/manager/prize-images", {
           method: "POST", body: file, headers: { "Content-Type": file.type || "application/octet-stream" },
         }));
