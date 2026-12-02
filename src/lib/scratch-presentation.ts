@@ -1,5 +1,5 @@
 import { scratchTokenPattern } from "./scratch-inputs";
-import { decimalUnits, displayPercent, money } from "./manager/presentation";
+import { asciiDigits, decimalUnits, displayPercent, money } from "./manager/presentation";
 
 export type Tier = "standard" | "premium";
 export type PrizeDetails = {
@@ -27,6 +27,14 @@ export function couponNumber(token: string) {
 export function amountFils(input: string) {
   const amount = decimalUnits(input, 3);
   return Number.isSafeInteger(amount) && amount >= 0 && amount <= 2147483647 ? amount : null;
+}
+
+export function whatsappCardLink(input: string, openUrl: string) {
+  const local = asciiDigits(input.trim()).replace(/[\s()-]/g, "").replace(/^(?:\+962|00962|962|0)/, "");
+  if (!/^7[0-9]{8}$/.test(local)) return null;
+  const link = new URL(`https://wa.me/962${local}`);
+  link.searchParams.set("text", `هذه بطاقة اكشط واربح الخاصة بك. افتحها من هذا الرابط:\n${openUrl}`);
+  return link.href;
 }
 
 export function prizeValue(prize: PrizeDetails) {

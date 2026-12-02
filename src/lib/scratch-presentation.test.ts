@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountFils, couponNumber, couponToken, issueLinkToken } from "./scratch-presentation";
+import { amountFils, couponNumber, couponToken, issueLinkToken, whatsappCardLink } from "./scratch-presentation";
 
 const token = "0123456789abcdef".repeat(4);
 
@@ -25,6 +25,23 @@ describe("scratch interface inputs", () => {
     expect(amountFils("0")).toBe(0);
     for (const input of ["", "1.0001", "-1", "1e3", "2147483.648", "3,0"]) {
       expect(amountFils(input)).toBeNull();
+    }
+  });
+
+  it("opens a WhatsApp draft with the exact card link for valid Jordanian mobile formats", () => {
+    const card = `https://store.example/scratch#open=${token}`;
+    for (const input of ["790000001", "0790000001", "+962 79-000-0001", "00962 790000001", "٠٧٩٠٠٠٠٠٠١"]) {
+      const link = new URL(whatsappCardLink(input, card)!);
+      expect(link.origin).toBe("https://wa.me");
+      expect(link.pathname).toBe("/962790000001");
+      expect(link.searchParams.get("text")?.split("\n").at(-1)).toBe(card);
+      expect(link.hash).toBe("");
+    }
+  });
+
+  it("rejects invalid, non-mobile and foreign numbers", () => {
+    for (const input of ["", "079000001", "07900000011", "06 5000000", "+966790000001", "0790000001 ext 2", "797000001/"]) {
+      expect(whatsappCardLink(input, "https://store.example/scratch")).toBeNull();
     }
   });
 });

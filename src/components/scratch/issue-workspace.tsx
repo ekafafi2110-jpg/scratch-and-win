@@ -1,18 +1,20 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { Coins, ReceiptText } from "lucide-react";
-import { amountFils, scratchMessage } from "@/lib/scratch-presentation";
+import { Coins, MessageCircle, ReceiptText } from "lucide-react";
+import { amountFils, scratchMessage, whatsappCardLink } from "@/lib/scratch-presentation";
 import { QrImage, QrMark } from "./visuals";
 import { scratchRequest } from "./request";
 
-type IssueResult = { status?: string; error?: string; qr_data_url?: string };
+type IssueResult = { status?: string; error?: string; qr_data_url?: string; open_url?: string };
 
 export function IssueWorkspace() {
   const [number, setNumber] = useState("");
   const [amount, setAmount] = useState("");
   const [notice, setNotice] = useState("");
-  const [qr, setQr] = useState<string>();
+  const [card, setCard] = useState<{ qr: string; openUrl?: string }>();
+  const [phone, setPhone] = useState("");
+  const [phoneError, setPhoneError] = useState(false);
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
   const receipt = useRef<HTMLInputElement>(null);
@@ -32,9 +34,9 @@ export function IssueWorkspace() {
       let result = await scratchRequest<IssueResult>("/issue", body);
       if (result.error === "browser_required") result = await scratchRequest<IssueResult>("/issue", body);
       if (result.status === "issued" && result.qr_data_url) {
-        setQr(result.qr_data_url);
+        setCard({ qr: result.qr_data_url, openUrl: result.open_url });
       } else {
-        setQr(undefined);
+        setCard(undefined);
         setNotice(scratchMessage(result.error ?? result.status ?? ""));
       }
     } catch {
@@ -51,19 +53,52 @@ export function IssueWorkspace() {
     void issue(submitter?.getAttribute("value") === "recover");
   }
 
+  function clearCard() {
+    setCard(undefined);
+    setPhone("");
+    setPhoneError(false);
+  }
+
+  function shareCard(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!card?.openUrl) return;
+    const link = whatsappCardLink(phone, card.openUrl);
+    if (!link) {
+      setPhoneError(true);
+      return;
+    }
+    window.open(link, "_blank", "noopener,noreferrer");
+  }
+
   function newInvoice() {
-    setQr(undefined);
+    clearCard();
     setNumber("");
     setAmount("");
     requestAnimationFrame(() => receipt.current?.focus());
   }
 
-  if (qr) return (
+  if (card) return (
     <section className="promotion-panel promotion-result" aria-live="polite">
       <h2>بطاقة الربح جاهزة</h2>
       <p>اعرض الرمز للعميل ليَمسحه بهاتفه.</p>
-      <QrImage src={qr} label="رمز فتح بطاقة العميل" />
-      <button className="button promotion-primary" onClick={() => setQr(undefined)}>إخفاء الرمز</button>
+      <QrImage src={card.qr} label="رمز فتح بطاقة العميل" />
+      {card.openUrl && (
+        <form className="promotion-fields" onSubmit={shareCard} autoComplete="off">
+          <label htmlFor="customer-whatsapp">رقم هاتف العميل (اختياري)</label>
+          <div className="currency-field" dir="ltr">
+            <span id="customer-whatsapp-prefix">+962</span>
+            <input id="customer-whatsapp" className="field" type="tel" maxLength={24}
+              value={phone} aria-invalid={phoneError}
+              aria-describedby={phoneError ? "customer-whatsapp-prefix customer-whatsapp-error" : "customer-whatsapp-prefix"}
+              onChange={event => { setPhone(event.target.value); setPhoneError(false); }} />
+          </div>
+          {phoneError && <p className="notice notice-error" id="customer-whatsapp-error" role="alert">أدخل رقم جوال أردنيًا صحيحًا.</p>}
+          <button className="button button-outline" type="submit" disabled={!phone.trim()}>
+            <MessageCircle size={19} aria-hidden="true" /> إرسال عبر واتساب
+          </button>
+        </form>
+      )}
+      <button className="button promotion-primary" onClick={clearCard}>إخفاء الرمز</button>
       <button className="button button-quiet" onClick={newInvoice}>فاتورة أخرى</button>
     </section>
   );
