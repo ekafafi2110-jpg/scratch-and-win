@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { Eye, EyeOff, LogIn } from "lucide-react";
 import { parsePasswordChange } from "@/lib/auth/inputs";
 
 const errors: Record<string, string> = {
@@ -28,6 +29,7 @@ const forms = {
 
 export function AuthForm({ mode }: { mode: keyof typeof forms }) {
   const [busy, setBusy] = useState(false);
+  const [visible, setVisible] = useState(false);
   const [error, setError] = useState("");
   const form = forms[mode];
 
@@ -82,27 +84,34 @@ export function AuthForm({ mode }: { mode: keyof typeof forms }) {
   }
 
   return (
-    <form method="post" onSubmit={submit} className="mt-6 space-y-4" aria-busy={busy}>
+    <form method="post" onSubmit={submit} className={mode === "logout" ? "logout-form" : "auth-form"} aria-busy={busy}>
       {form.fields.map((name) => (
         <div key={name}>
-          <label htmlFor={name} className="mb-1.5 block text-sm font-medium text-slate-800">
+          <label htmlFor={name}>
             {fields[name].label}
           </label>
+          <div className="auth-input">
           <input
             id={name}
             name={name}
-            type={name === "username" ? "text" : "password"}
+            type={name === "username" || (name === "password" && visible) ? "text" : "password"}
             dir={name === "username" ? "auto" : "ltr"}
             autoComplete={fields[name].autoComplete}
             autoCapitalize="none"
             spellCheck={false}
             required
             aria-describedby={name === "newPassword" ? "password-requirements" : undefined}
-            className="w-full rounded-xl border border-slate-400 bg-white px-3 py-2.5 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-800"
+            className="field"
           />
+          {name === "password" && <button type="button" className="password-eye"
+            aria-label={visible ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+            aria-pressed={visible} onClick={() => setVisible(!visible)}>
+            {visible ? <EyeOff size={20} /> : <Eye size={20} />}
+          </button>}
+          </div>
           {name === "newPassword" && (
             <p id="password-requirements" className="mt-1.5 text-sm leading-6 text-slate-600">
-              ١٢ حرفًا على الأقل وبحد أقصى ٧٢ بايت.
+              12 حرفًا على الأقل وبحد أقصى 72 بايت.
             </p>
           )}
         </div>
@@ -111,10 +120,9 @@ export function AuthForm({ mode }: { mode: keyof typeof forms }) {
       <button
         type="submit"
         disabled={busy}
-        className={`w-full rounded-xl px-4 py-3 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-800 disabled:opacity-60 ${
-          mode === "logout" ? "border border-rose-200 text-rose-900 hover:bg-rose-50" : "bg-rose-800 text-white hover:bg-rose-900"
-        }`}
+        className={mode === "logout" ? "button button-quiet" : "button button-primary auth-submit"}
       >
+        {mode === "login" && <LogIn size={20} aria-hidden="true" />}
         {busy ? "جارٍ التنفيذ…" : form.label}
       </button>
     </form>

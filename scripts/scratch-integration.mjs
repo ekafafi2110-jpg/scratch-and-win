@@ -69,23 +69,29 @@ export async function verifyScratch({ admin, managerDb, actor, browser, signInMa
     assert.ok(!error, `${name} failed: ${error?.message}`);
     return data;
   };
-  const { campaign_id: single } = await publish("Synthetic concurrent last slot", 1);
-  const { campaign_id: other } = await publish("Synthetic concurrent other campaign", 2);
-  const source = randomBytes(32).toString("hex");
-  const issueRace = (campaignId, receiptNumber) => rpc("scr03_issue", {
-    ...actor, p_campaign: campaignId, p_receipt: receiptNumber, p_amount_fils: 5000, p_browser: source,
+  const pause = (id) => rpc("scr03_pause_campaign", {
+    ...actor, p_campaign: id, p_paused: true, p_reason: "Switch integration campaign",
   });
-  const across = await Promise.all([issueRace(single, "race-shared"), issueRace(other, " RACE-SHARED ")]);
-  assert.deepEqual(across.map(({ status }) => status).sort(), ["duplicate_invoice", "issued"]);
-
-  const many = await Promise.all(Array.from({ length: 5 }, (_, index) => issueRace(single, `race-slot-${index}`)));
-  const winner = across[0].status === "issued" ? across[0] : many.find(({ status }) => status === "issued");
+  await pause(campaign.campaign_id);
+  const { campaign_id: single } = await publish("Synthetic concurrent last slot", 1);
+  const source = randomBytes(32).toString("hex");
+  const issueRace = (campaignId, receiptNumber, browserKey = source) => rpc("scr03_issue", {
+    ...actor, p_campaign: campaignId, p_receipt: receiptNumber, p_amount_fils: 5000, p_browser: browserKey,
+  });
+  const competingIssues = await Promise.all([
+    issueRace(single, "race-shared"),
+    issueRace(single, " RACE-SHARED ", randomBytes(32).toString("hex")),
+    ...Array.from({ length: 5 }, (_, index) => issueRace(single, `race-slot-${index}`)),
+  ]);
+  const winner = competingIssues.find(entry => entry.status === "issued");
   assert.ok(winner?.open_token);
-  assert.equal(many.filter(({ status }) => status === "issued").length, across[0].status === "issued" ? 0 : 1);
-  assert.equal(many.filter(({ status }) => status === "stock_exhausted").length, across[0].status === "issued" ? 5 : 4);
-  assert.equal(new Set(many.filter((entry) => entry.incident_id).map((entry) => entry.incident_id)).size,
-    many.filter((entry) => entry.incident_id).length);
+  assert.deepEqual(competingIssues.map(({ status }) => status).sort(),
+    ["duplicate_invoice", "issued", ...Array(5).fill("stock_exhausted")]);
+  assert.equal(new Set(competingIssues.filter(entry => entry.incident_id).map(entry => entry.incident_id)).size, 5);
 
+  await pause(single);
+  const { campaign_id: other } = await publish("Synthetic subsequent campaign", 2);
+  assert.equal((await issueRace(other, "race-shared")).status, "duplicate_invoice");
   const repeat = await Promise.all(Array.from({ length: 4 }, () => issueRace(other, "race-retry")));
   assert.ok(repeat.every((entry) => entry.status === "issued" && entry.open_token === repeat[0].open_token));
   const revealRace = (openToken) => rpc("scr03_customer", {
@@ -104,7 +110,7 @@ export async function verifyScratch({ admin, managerDb, actor, browser, signInMa
   const retry = await redeemRace(`race-redeem-${redemptions.findIndex(({ status }) => status === "redeemed")}`);
   assert.equal(retry.redemption_id, redemptions.find(({ status }) => status === "redeemed").redemption_id);
 
-  const secondOther = across[1].status === "issued" ? across[1] : await issueRace(other, "race-other-slot");
+  const secondOther = await issueRace(other, "race-other-slot");
   const otherReveals = await Promise.all([revealRace(repeat[0].open_token), revealRace(secondOther.open_token)]);
   const competingCheckout = await Promise.all(otherReveals.map((card, index) => rpc("scr03_redeem", {
     ...actor, p_token: card.redeem_token, p_confirm: true, p_receipt: index ? " RACE-CHECKOUT " : "race-checkout",
@@ -117,5 +123,6 @@ export async function verifyScratch({ admin, managerDb, actor, browser, signInMa
     .eq("details->>card_id", winner.card_id);
   assert.ok(!auditError, "Manager can verify the transactional audit trail");
   assert.deepEqual(events.map(({ action }) => action).sort(), ["card.issued", "card.redeemed", "card.revealed"]);
+  await pause(other);
   console.log("PASS: scratch API, separate QR codes, signed issuing browser guard through logout, and concurrent receipt, stock, reveal, and redemption.");
 }

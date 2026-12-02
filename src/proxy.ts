@@ -29,7 +29,8 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  const response = pathname === destination
+  const allowed = pathname === destination || (destination === "/manager" && pathname.startsWith("/manager/"));
+  const response = allowed
     ? NextResponse.next({ request: { headers: request.headers } })
     : NextResponse.redirect(new URL(destination, request.url));
   for (const { name, value, options } of updates) response.cookies.set(name, value, options);
@@ -38,5 +39,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/login", "/change-password", "/manager", "/employee"],
+  matcher: ["/", "/login", "/change-password", "/manager/:path*", "/employee"],
 };

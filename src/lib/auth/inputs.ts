@@ -9,6 +9,7 @@ export interface PasswordChange {
 }
 
 export interface StaffPatch {
+  username?: string;
   displayName?: string;
   active?: boolean;
   canIssue?: boolean;
@@ -71,14 +72,16 @@ export function parseStaffPatch(value: unknown): StaffPatch | null {
   const keys = Object.keys(input);
   const booleanFields = ["active", "canIssue", "canRedeem"];
   const displayName = parseStaffDisplayName(input);
+  const username = parseUsername(input);
 
   if (keys.length === 0 || keys.some((key) => key === "displayName"
     ? displayName === null
-    : !booleanFields.includes(key) || typeof input[key] !== "boolean")) {
+    : key === "username" ? username === null
+      : !booleanFields.includes(key) || typeof input[key] !== "boolean")) {
     return null;
   }
 
-  return displayName === null ? input as StaffPatch : { ...input, displayName };
+  return { ...input, ...(displayName && { displayName }), ...(username && { username }) };
 }
 
 export function isAccountId(value: string): boolean {
