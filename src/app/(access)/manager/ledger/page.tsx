@@ -64,20 +64,20 @@ export default async function LedgerPage({ searchParams }: {
 
 function LedgerTable({ rows, isGrant }: { rows: LedgerRow[]; isGrant: boolean }) {
   return (
-    <div className="table-wrap" tabIndex={0} role="region" aria-label="جدول الكشف">
-      <table className="data-table ledger-table">
-        <thead><tr><th>رقم البطاقة</th><th>رقم الفاتورة</th><th>{isGrant ? "المبلغ" : "الخصم الفعلي"}</th>
-          <th>الموظف</th><th>حالة البطاقة</th><th>التفاصيل</th></tr></thead>
-        <tbody>
+    <div className="table-wrap responsive-table" role="region" aria-label="جدول الكشف">
+      <table className="data-table ledger-table" role="table">
+        <thead role="rowgroup"><tr role="row"><th role="columnheader">رقم البطاقة</th><th role="columnheader">رقم الفاتورة</th><th role="columnheader">{isGrant ? "المبلغ" : "الخصم الفعلي"}</th>
+          <th role="columnheader">الموظف</th><th role="columnheader">حالة البطاقة</th><th role="columnheader">التفاصيل</th></tr></thead>
+        <tbody role="rowgroup">
           {rows.map(row => (
-            <tr key={row.id}>
-              <th scope="row"><bdi title={row.id}>{row.id.slice(0, 8).toUpperCase()}</bdi></th>
-              <td><bdi>{(isGrant ? row.issue_receipt : row.redeem_receipt) ?? "—"}</bdi></td>
-              <td>{money(isGrant ? row.issue_amount_fils : row.applied_amount_fils)}</td>
-              <td>{(isGrant ? row.issuer : row.redeemer) ?? "—"}</td>
-              <td><span className={`badge badge-${row.status}`}>{cardStates[row.status]}</span></td>
-              <td><details className="ledger-details">
-                <summary aria-label={`تفاصيل البطاقة ${row.id.slice(0, 8).toUpperCase()}`}>عرض</summary>
+            <tr key={row.id} role="row">
+              <th scope="row" role="rowheader"><span className="mobile-cell-label" aria-hidden="true">رقم البطاقة</span><bdi title={row.id}>{row.id.slice(0, 8).toUpperCase()}</bdi></th>
+              <td role="cell"><span className="mobile-cell-label" aria-hidden="true">رقم الفاتورة</span><bdi>{(isGrant ? row.issue_receipt : row.redeem_receipt) ?? "—"}</bdi></td>
+              <td role="cell"><span className="mobile-cell-label" aria-hidden="true">{isGrant ? "المبلغ" : "الخصم الفعلي"}</span>{money(isGrant ? row.issue_amount_fils : row.applied_amount_fils)}</td>
+              <td role="cell" className="record-employee"><span className="mobile-cell-label" aria-hidden="true">الموظف</span>{(isGrant ? row.issuer : row.redeemer) ?? "—"}</td>
+              <td role="cell" className="record-status"><span className={`badge badge-${row.status}`}>{cardStates[row.status]}</span></td>
+              <td role="cell" className="record-details"><details className="ledger-details">
+                <summary aria-label={`تفاصيل البطاقة ${row.id.slice(0, 8).toUpperCase()}`}>عرض التفاصيل</summary>
                 <dl>
                   <dt>رقم البطاقة الكامل</dt><dd><bdi>{row.id}</bdi></dd>
                   <dt>الحملة</dt><dd>{row.campaign_name}</dd>

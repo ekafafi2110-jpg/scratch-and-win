@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound, Pencil, Plus, Search, UserRound } from "lucide-react";
 import type { Employee } from "@/lib/auth/server";
@@ -11,6 +11,7 @@ const pageSize = 10;
 
 export function StaffWorkspace({ employees }: { employees: Employee[] }) {
   const router = useRouter();
+  const focusHeading = useCallback((heading: HTMLHeadingElement | null) => heading?.focus(), []);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Employee | null | undefined>();
@@ -91,8 +92,8 @@ export function StaffWorkspace({ employees }: { employees: Employee[] }) {
           <button type="button" className="button button-quiet" onClick={() => setCredential(undefined)}>إخفاء</button>
         </div>
       </section>}
-      {confirm && <section className="panel confirmation" aria-label="تأكيد الإجراء">
-        <h2>{confirm.reset ? "إعادة تعيين كلمة المرور" : confirm.employee.active ? "إيقاف الموظف" : "تفعيل الموظف"}</h2>
+      {confirm && <section className="panel confirmation" key={`${confirm.employee.id}:${confirm.reset}`} aria-label="تأكيد الإجراء">
+        <h2 ref={focusHeading} tabIndex={-1}>{confirm.reset ? "إعادة تعيين كلمة المرور" : confirm.employee.active ? "إيقاف الموظف" : "تفعيل الموظف"}</h2>
         <p>{confirm.employee.display_name || confirm.employee.username}
           {confirm.reset ? " · ستنتهي الجلسات الحالية وتُنشأ كلمة مرور مؤقتة." :
             confirm.employee.active ? " · سيُلغى وصول الموظف فورًا." : ""}</p>
@@ -102,7 +103,7 @@ export function StaffWorkspace({ employees }: { employees: Employee[] }) {
         </div>
       </section>}
       {editing !== undefined && <form className="panel settings-form staff-edit" key={editing?.id ?? "new"} onSubmit={save}>
-        <div className="section-heading"><Pencil size={20} aria-hidden="true" /><h2>{editing ? "تعديل الموظف" : "إضافة موظف"}</h2></div>
+        <div className="section-heading"><Pencil size={20} aria-hidden="true" /><h2 ref={focusHeading} tabIndex={-1}>{editing ? "تعديل الموظف" : "إضافة موظف"}</h2></div>
         <div className="compact-fields">
           <label>اسم الموظف <input className="field" name="displayName" defaultValue={editing?.display_name ?? ""}
             maxLength={100} required /></label>
@@ -132,28 +133,29 @@ export function StaffWorkspace({ employees }: { employees: Employee[] }) {
           </button>
         </div>
         {rows.length === 0 ? <p className="empty-state">{term ? "لا توجد نتائج مطابقة." : "لم تُضف حسابات للموظفين بعد."}</p> :
-          <div className="table-wrap" tabIndex={0} role="region" aria-label="جدول الموظفين">
-            <table className="data-table staff-table">
-              <thead><tr><th>الموظف</th><th>اسم المستخدم</th><th>الصلاحيات</th><th>الحالة</th><th>الإجراءات</th></tr></thead>
-              <tbody>
+          <div className="table-wrap responsive-table" role="region" aria-label="جدول الموظفين">
+            <table className="data-table staff-table" role="table">
+              <thead role="rowgroup"><tr role="row"><th role="columnheader">الموظف</th><th role="columnheader">اسم المستخدم</th><th role="columnheader">الصلاحيات</th><th role="columnheader">الحالة</th><th role="columnheader">الإجراءات</th></tr></thead>
+              <tbody role="rowgroup">
                 {rows.map(employee => (
-                  <tr key={employee.id}>
-                    <th scope="row"><span className="employee-name"><UserRound size={18} aria-hidden="true" />
+                  <tr key={employee.id} role="row">
+                    <th scope="row" role="rowheader"><span className="employee-name"><UserRound size={18} aria-hidden="true" />
                       {employee.display_name || employee.username}</span></th>
-                    <td><bdi>{employee.username}</bdi></td>
-                    <td>{[employee.staff_permissions?.can_issue && "إصدار", employee.staff_permissions?.can_redeem && "استبدال"]
+                    <td role="cell"><span className="mobile-cell-label" aria-hidden="true">اسم المستخدم</span><bdi>{employee.username}</bdi></td>
+                    <td role="cell"><span className="mobile-cell-label" aria-hidden="true">الصلاحيات</span>{[employee.staff_permissions?.can_issue && "إصدار", employee.staff_permissions?.can_redeem && "استبدال"]
                       .filter(Boolean).join("، ") || "بلا صلاحيات تشغيلية"}</td>
-                    <td><span className={`badge badge-${employee.active ? "redeemed" : "expired"}`}>{employee.active ? "نشط" : "موقوف"}</span></td>
-                    <td><div className="row-actions">
+                    <td role="cell" className="record-status"><span className={`badge badge-${employee.active ? "redeemed" : "expired"}`}>{employee.active ? "نشط" : "موقوف"}</span></td>
+                    <td role="cell" className="record-actions"><div className="row-actions">
                       <button type="button" className="icon-button" disabled={busy} aria-label={`تعديل ${employee.username}`}
                         onClick={() => { setEditing(employee); setConfirm(undefined); }}>
-                        <Pencil size={16} aria-hidden="true" />
+                        <Pencil size={16} aria-hidden="true" /><span className="mobile-action-label">تعديل</span>
                       </button>
                       <button type="button" className="icon-button" disabled={busy} aria-label={`إعادة تعيين كلمة مرور ${employee.username}`}
                         onClick={() => { setConfirm({ employee, reset: true }); setEditing(undefined); }}>
-                        <KeyRound size={16} aria-hidden="true" />
+                        <KeyRound size={16} aria-hidden="true" /><span className="mobile-action-label">إعادة تعيين كلمة المرور</span>
                       </button>
-                      <button type="button" className="button button-quiet" disabled={busy} onClick={() => {
+                      <button type="button" className="button button-quiet" disabled={busy}
+                        aria-label={`${employee.active ? "إيقاف" : "تفعيل"} ${employee.username}`} onClick={() => {
                         setConfirm({ employee, reset: false }); setEditing(undefined);
                       }}>{employee.active ? "إيقاف" : "تفعيل"}</button>
                     </div></td>

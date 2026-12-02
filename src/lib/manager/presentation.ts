@@ -23,3 +23,13 @@ export function decimalUnits(value: string, digits: number) {
 export function showUnits(amount: number, digits: number) {
   return Number.isFinite(amount) ? (amount / (10 ** digits)).toFixed(digits) : "";
 }
+
+// Six decimal places in hours preserve every whole second when converted back.
+export function showHours(seconds: number) {
+  return Number.isFinite(seconds) ? String(Number((seconds / 3600).toFixed(6))) : "";
+}
+
+export function parseHours(value: string) {
+  const seconds = Math.round(decimalUnits(value, 6) * 3600 / 1_000_000);
+  return seconds >= 1 && seconds <= 2_147_483_647 ? seconds : Number.NaN;
+}

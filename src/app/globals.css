@@ -286,3 +286,52 @@ label > .field { display: block; margin-top: .3rem; }
   .allocation-row { grid-template-columns: minmax(0, 1fr) minmax(3.3rem, .35fr) minmax(3.3rem, .35fr) auto; }
   .date-fields { flex-wrap: wrap; }
 }
+
+.stock-actions { flex-basis: 100%; }
+.stock-line:has(.stock-actions) { flex-wrap: wrap; }
+.inventory-confirm { flex-basis: 100%; min-width: 0; padding: .6rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--paper); }
+.inventory-confirm label { display: block; margin-top: .5rem; }
+.pending-entitlements { margin-top: .75rem; }
+.pending-list { display: grid; gap: .55rem; }
+.pending-list li {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .55rem;
+  padding: .7rem; border: 1px solid var(--line); border-radius: .75rem; background: #fff8fa; overflow-wrap: anywhere;
+}
+.pending-list p { font-size: .87rem; margin: .2rem 0; color: var(--muted); }
+.inventory-filter label { min-width: 0; }
+.inventory-filter select { min-width: 0; }
+
+.mobile-cell-label, .mobile-action-label { display: none; }
+
+@media (max-width: 659px) {
+  .inventory-filter { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .inventory-filter label:first-child { grid-column: 1 / -1; }
+  .inventory-filter > button { justify-self: start; }
+  .responsive-table { overflow: visible; border: 0; border-radius: 0; }
+  .responsive-table .data-table { display: block; min-width: 0; }
+  .responsive-table thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+  .responsive-table tbody { display: grid; gap: .6rem; }
+  .responsive-table tbody tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start; gap: .55rem; padding: .7rem; border: 1px solid var(--line); border-radius: .75rem;
+  }
+  .responsive-table :is(th, td) { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .responsive-table .record-status { grid-area: 1 / 2; justify-self: end; }
+  .responsive-table .ledger-table :is(.record-employee, .record-details),
+  .responsive-table .staff-table .record-actions { grid-column: 1 / -1; }
+  .responsive-table .record-details, .responsive-table .record-actions {
+    padding-top: .5rem; border-top: 1px solid var(--line);
+  }
+  .mobile-cell-label { display: block; color: var(--muted); margin-bottom: .15rem; font-size: .79rem; }
+  .ledger-details summary { min-height: 2.65rem; padding: .6rem 0; }
+  .ledger-details dl { min-width: 0; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
+  .staff-table .row-actions { flex-wrap: wrap; }
+  .staff-table .row-actions :is(.icon-button, .button) {
+    display: inline-flex; align-items: center; justify-content: center; gap: .3rem;
+    min-height: 2.75rem; padding: .45rem .55rem; font-size: .8rem;
+  }
+  .mobile-action-label { display: inline; }
+}

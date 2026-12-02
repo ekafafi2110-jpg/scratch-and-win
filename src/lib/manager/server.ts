@@ -25,14 +25,13 @@ export const pageManager = cache(async () => {
   }
 });
 
-type ManagerClient = Awaited<ReturnType<typeof requireManager>>["client"];
+export type ManagerClient = Awaited<ReturnType<typeof requireManager>>["client"];
 type PurchaseStats = {
   issued: number; redeemed: number; unused: number; pending: number; closed: number;
   redemptionRate: number; activity: { day: string; issued: number }[];
 };
 type Stock = { tier: Tier; funded: number; available: number; sealed_reserve: number };
 type Alert = { tier: Tier; kind: "stock_warning" | "stock_critical" | "stock_exhausted" };
-type Version = { id: string; version: number };
 
 export async function getCampaigns(client: ManagerClient) {
   const { data, error } = await client.from("campaigns").select("id,name,starts_at,ends_at,issuance_paused")
@@ -41,23 +40,24 @@ export async function getCampaigns(client: ManagerClient) {
   return data;
 }
 
-export async function getDashboard(client: ManagerClient, access: Awaited<ReturnType<typeof requireManager>>["access"], campaignId: string | null) {
-  const [stats, version] = await Promise.all([
+export async function getDashboard(client: ManagerClient, access: Awaited<ReturnType<typeof requireManager>>["access"], campaignId: string | null, versionId?: string) {
+  const [stats, versions] = await Promise.all([
     client.rpc("scr04_dashboard").single<PurchaseStats>(),
     campaignId ? client.from("campaign_versions").select("id,version").eq("campaign_id", campaignId)
-      .order("version", { ascending: false }).limit(1).maybeSingle<Version>() : Promise.resolve(null),
+      .order("version", { ascending: false }).returns<{ id: string; version: number }[]>() : Promise.resolve(null),
   ]);
   if (stats.error) managerProblem(stats.error.code);
-  if (version?.error) managerProblem(version.error.code);
-  if (!version?.data) return { stats: stats.data, stock: [], alerts: [], version: null };
-  const versionId = version.data.id;
+  if (versions?.error) managerProblem(versions.error.code);
+  const batches = versions?.data ?? [];
+  const version = batches.find(item => item.id === versionId) ?? batches[0];
+  if (!version) return { stats: stats.data, stock: [], alerts: [], version: null, batches };
   const [stock, alerts] = await Promise.all([
-    serviceClient().rpc("scr03_inventory", { ...actorArgs(access), p_version: versionId }),
-    client.from("alerts").select("tier,kind").eq("campaign_version_id", versionId)
+    serviceClient().rpc("scr03_inventory", { ...actorArgs(access), p_version: version.id }),
+    client.from("alerts").select("tier,kind").eq("campaign_version_id", version.id)
       .is("resolved_at", null).in("kind", ["stock_warning", "stock_critical", "stock_exhausted"]).returns<Alert[]>(),
   ]);
   if (stock.error || alerts.error) managerProblem(stock.error?.code ?? alerts.error?.code);
-  return { stats: stats.data, stock: Array.isArray(stock.data) ? stock.data as Stock[] : [], alerts: alerts.data ?? [], version: version.data.version };
+  return { stats: stats.data, stock: Array.isArray(stock.data) ? stock.data as Stock[] : [], alerts: alerts.data ?? [], version, batches };
 }
 
 export async function getWorkspace(client: ManagerClient, campaignId: string | null): Promise<CampaignWorkspace> {

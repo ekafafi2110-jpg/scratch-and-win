@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canPublish, newDraft, parseDraft, type CampaignDraft, type Prize } from "./campaign";
-import { decimalUnits, localToday } from "./presentation";
+import { decimalUnits, localToday, parseHours, showHours } from "./presentation";
 import { ledgerFilters } from "./report";
 
 const voucher: Prize = {
@@ -50,6 +50,17 @@ describe("manager input formatting", () => {
     expect(decimalUnits("٤٫٩٩٩", 3)).toBe(4999);
     expect(decimalUnits("10.010", 3)).toBe(10010);
     expect(decimalUnits("1.2345", 3)).toBeNaN();
+  });
+
+  it("round-trips stored card seconds through the hours field", () => {
+    expect(showHours(86400)).toBe("24");
+    expect(parseHours("١٫٥")).toBe(5400);
+    for (const seconds of [1, 59, 3601, 86401, 2_147_483_647]) {
+      expect(parseHours(showHours(seconds))).toBe(seconds);
+    }
+    for (const invalid of ["0", "-1", "0.000001", "1.0000001", "9999999", ""]) {
+      expect(parseHours(invalid)).toBeNaN();
+    }
   });
 
   it("defaults to today in Amman and validates inclusive date ranges", () => {

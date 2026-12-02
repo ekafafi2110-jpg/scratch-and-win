@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { CalendarClock, Layers, Settings2 } from "lucide-react";
 import type { Settings } from "@/lib/manager/campaign";
-import { decimalUnits, money, showUnits } from "@/lib/manager/presentation";
+import { decimalUnits, money, parseHours, showHours, showUnits } from "@/lib/manager/presentation";
 
 export function CampaignSettings({ value, onChange, save, published, paused, changePause }: {
   value: Settings; onChange: (next: Settings) => void; save: () => void; published: boolean;
@@ -12,6 +12,7 @@ export function CampaignSettings({ value, onChange, save, published, paused, cha
   const [limited, setLimited] = useState(value.endsAt !== null);
   const [standard, setStandard] = useState(showUnits(value.standardMinimumFils, 3));
   const [premium, setPremium] = useState(showUnits(value.premiumMinimumFils, 3));
+  const [hours, setHours] = useState(showHours(value.scratchSeconds));
   const [pauseOpen, setPauseOpen] = useState(false);
   const update = (change: Partial<Settings>) => onChange({ ...value, ...change });
 
@@ -66,9 +67,13 @@ export function CampaignSettings({ value, onChange, save, published, paused, cha
           </div>
         </fieldset>
         <div className="compact-fields">
-          <label>صلاحية البطاقة (بالثواني)
-            <input className="field numeric" type="number" min={1} max={2147483647} required value={value.scratchSeconds}
-              onChange={event => update({ scratchSeconds: Number(event.target.value) })} />
+          <label>صلاحية البطاقة (بالساعات)
+            <input className="field numeric" inputMode="decimal" required value={hours}
+              aria-invalid={Number.isNaN(value.scratchSeconds)} onChange={event => {
+                setHours(event.target.value);
+                update({ scratchSeconds: parseHours(event.target.value) });
+              }} />
+            {Number.isNaN(value.scratchSeconds) && <small>أدخل مدة موجبة حتى ست منازل عشرية.</small>}
           </label>
           <label>صلاحية الجائزة <input className="field" value="٧ أيام من الكشف" readOnly /></label>
           <label>تنبيه انخفاض المخزون (%)
