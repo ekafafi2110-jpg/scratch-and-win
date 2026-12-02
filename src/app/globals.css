@@ -157,6 +157,8 @@ label > .field { display: block; margin-top: .3rem; }
   border-radius: .75rem; display: flex; align-items: center; justify-content: space-between;
   gap: .35rem; padding: .6rem .55rem; margin-block: .55rem;
 }
+.stock-line > div:first-child { min-width: 0; flex: 1; }
+.stock-line > .button { flex: none; white-space: nowrap; }
 .stock-line p { font-size: .83rem; margin-block: .1rem .3rem; }
 .stock-line .button { font-size: .8rem; }
 .stock-standard { background: #eeedf3; color: #422d53; }
@@ -230,12 +232,15 @@ label > .field { display: block; margin-top: .3rem; }
 .data-table tbody tr:nth-child(even) { background: #fff5f8; }
 .data-table tbody tr:last-child > * { border-block-end: none; }
 .staff-table { min-width: 32rem; }
-.ledger-table { min-width: 34rem; }
+.ledger-table { min-width: 31rem; }
 .ledger-table th[scope="row"] { color: var(--berry); }
 .ledger-filters { display: flex; flex: 1 1 36rem; gap: .5rem; flex-wrap: wrap; align-items: end; }
 .period-tabs { flex: 1 1 13rem; min-width: min(100%, 12rem); }
 .date-fields { display: flex; gap: .45rem; }
 .ledger-details summary { color: var(--berry); text-decoration: underline; text-underline-offset: .18em; font-weight: 700; }
+.ledger-record summary { display: flex; align-items: center; gap: .45rem; text-decoration: none; }
+.ledger-record summary .record-hint { font-size: .75rem; font-weight: 650; color: var(--muted); text-decoration: underline; }
+.ledger-record[open] summary .record-hint { color: var(--berry); }
 .ledger-details dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .4rem .55rem; min-width: 15rem; margin-top: .5rem; }
 .ledger-details dt { font-weight: 750; }
 .ledger-details dd { overflow-wrap: anywhere; }
@@ -320,13 +325,12 @@ label > .field { display: block; margin-top: .3rem; }
   }
   .responsive-table :is(th, td) { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
   .responsive-table .record-status { grid-area: 1 / 2; justify-self: end; }
-  .responsive-table .ledger-table :is(.record-employee, .record-details),
+  .responsive-table .ledger-table .record-employee,
   .responsive-table .staff-table .record-actions { grid-column: 1 / -1; }
-  .responsive-table .record-details, .responsive-table .record-actions {
-    padding-top: .5rem; border-top: 1px solid var(--line);
-  }
+  .responsive-table .record-actions { padding-top: .5rem; border-top: 1px solid var(--line); }
   .mobile-cell-label { display: block; color: var(--muted); margin-bottom: .15rem; font-size: .79rem; }
   .ledger-details summary { min-height: 2.65rem; padding: .6rem 0; }
+  .ledger-record dl { margin-top: .25rem; padding-top: .55rem; border-top: 1px solid var(--line); }
   .ledger-details dl { min-width: 0; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
   .staff-table .row-actions { flex-wrap: wrap; }
   .staff-table .row-actions :is(.icon-button, .button) {

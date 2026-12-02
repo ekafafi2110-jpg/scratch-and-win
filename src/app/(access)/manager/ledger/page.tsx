@@ -67,38 +67,38 @@ function LedgerTable({ rows, isGrant }: { rows: LedgerRow[]; isGrant: boolean })
     <div className="table-wrap responsive-table" role="region" aria-label="جدول الكشف">
       <table className="data-table ledger-table" role="table">
         <thead role="rowgroup"><tr role="row"><th role="columnheader">رقم البطاقة</th><th role="columnheader">رقم الفاتورة</th><th role="columnheader">{isGrant ? "المبلغ" : "الخصم الفعلي"}</th>
-          <th role="columnheader">الموظف</th><th role="columnheader">حالة البطاقة</th><th role="columnheader">التفاصيل</th></tr></thead>
+          <th role="columnheader">الموظف</th><th role="columnheader">حالة البطاقة</th></tr></thead>
         <tbody role="rowgroup">
           {rows.map(row => (
             <tr key={row.id} role="row">
-              <th scope="row" role="rowheader"><span className="mobile-cell-label" aria-hidden="true">رقم البطاقة</span><bdi title={row.id}>{row.id.slice(0, 8).toUpperCase()}</bdi></th>
+              <th scope="row" role="rowheader"><span className="mobile-cell-label" aria-hidden="true">رقم البطاقة</span><details className="ledger-details ledger-record"><summary aria-label={`تفاصيل البطاقة ${row.id.slice(0, 8).toUpperCase()}`}><bdi title={row.id}>{row.id.slice(0, 8).toUpperCase()}</bdi><span className="record-hint">التفاصيل</span></summary><LedgerDetails row={row} /></details></th>
               <td role="cell"><span className="mobile-cell-label" aria-hidden="true">رقم الفاتورة</span><bdi>{(isGrant ? row.issue_receipt : row.redeem_receipt) ?? "—"}</bdi></td>
               <td role="cell"><span className="mobile-cell-label" aria-hidden="true">{isGrant ? "المبلغ" : "الخصم الفعلي"}</span>{money(isGrant ? row.issue_amount_fils : row.applied_amount_fils)}</td>
               <td role="cell" className="record-employee"><span className="mobile-cell-label" aria-hidden="true">الموظف</span>{(isGrant ? row.issuer : row.redeemer) ?? "—"}</td>
               <td role="cell" className="record-status"><span className={`badge badge-${row.status}`}>{cardStates[row.status]}</span></td>
-              <td role="cell" className="record-details"><details className="ledger-details">
-                <summary aria-label={`تفاصيل البطاقة ${row.id.slice(0, 8).toUpperCase()}`}>عرض التفاصيل</summary>
-                <dl>
-                  <dt>رقم البطاقة الكامل</dt><dd><bdi>{row.id}</bdi></dd>
-                  <dt>الحملة</dt><dd>{row.campaign_name}</dd>
-                  {row.original_status === "cancelled" && <><dt>حالة الإغلاق</dt><dd>ملغاة</dd></>}
-                  <dt>فاتورة الإصدار</dt><dd><bdi>{row.issue_receipt}</bdi> · {money(row.issue_amount_fils)}</dd>
-                  <dt>موظف الإصدار</dt><dd>{row.issuer}</dd>
-                  <dt>وقت الإصدار</dt><dd>{displayTime(row.issued_at)}</dd>
-                  {row.prize_name && <><dt>الجائزة</dt><dd>{row.prize_name}</dd></>}
-                  {row.redeemed_at && <>
-                    <dt>فاتورة الاستبدال</dt><dd><bdi>{row.redeem_receipt ?? "—"}</bdi> · {money(row.purchase_net_fils)}</dd>
-                    <dt>موظف الاستبدال</dt><dd>{row.redeemer ?? "—"}</dd>
-                    <dt>وقت الاستبدال</dt><dd>{displayTime(row.redeemed_at)}</dd>
-                    <dt>المبلغ المؤهل</dt><dd>{money(row.eligible_amount_fils)}</dd>
-                    <dt>الخصم الفعلي</dt><dd>{money(row.applied_amount_fils)}</dd>
-                  </>}
-                </dl>
-              </details></td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
   );
+}
+
+function LedgerDetails({ row }: { row: LedgerRow }) {
+  return <dl>
+    <dt>رقم البطاقة الكامل</dt><dd><bdi>{row.id}</bdi></dd>
+    <dt>الحملة</dt><dd>{row.campaign_name}</dd>
+    {row.original_status === "cancelled" && <><dt>حالة الإغلاق</dt><dd>ملغاة</dd></>}
+    <dt>فاتورة الإصدار</dt><dd><bdi>{row.issue_receipt}</bdi> · {money(row.issue_amount_fils)}</dd>
+    <dt>موظف الإصدار</dt><dd>{row.issuer}</dd>
+    <dt>وقت الإصدار</dt><dd>{displayTime(row.issued_at)}</dd>
+    {row.prize_name && <><dt>الجائزة</dt><dd>{row.prize_name}</dd></>}
+    {row.redeemed_at && <>
+      <dt>فاتورة الاستبدال</dt><dd><bdi>{row.redeem_receipt ?? "—"}</bdi> · {money(row.purchase_net_fils)}</dd>
+      <dt>موظف الاستبدال</dt><dd>{row.redeemer ?? "—"}</dd>
+      <dt>وقت الاستبدال</dt><dd>{displayTime(row.redeemed_at)}</dd>
+      <dt>المبلغ المؤهل</dt><dd>{money(row.eligible_amount_fils)}</dd>
+      <dt>الخصم الفعلي</dt><dd>{money(row.applied_amount_fils)}</dd>
+    </>}
+  </dl>;
 }
