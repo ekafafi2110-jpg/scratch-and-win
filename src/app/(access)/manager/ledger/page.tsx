@@ -1,0 +1,104 @@
+import Link from "next/link";
+import { ReceiptText, Ticket } from "lucide-react";
+import { PageHeading } from "@/components/manager/page-heading";
+import { LedgerExport, LedgerFilters } from "@/components/manager/ledger-controls";
+import { cardStates, displayTime, money } from "@/lib/manager/presentation";
+import { ledgerFilters, pageSize, type LedgerRow } from "@/lib/manager/report";
+import { getLedger, pageManager } from "@/lib/manager/server";
+
+export const metadata = { title: "كشف حساب المنح والاستبدال" };
+
+export default async function LedgerPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { client } = await pageManager();
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams)) if (typeof value === "string") query.set(key, value);
+  const filters = ledgerFilters(query);
+  query.delete("page");
+  const isGrant = filters.mode === "issues";
+  const ledger = filters.valid ? await getLedger(client, filters, (filters.page - 1) * pageSize, pageSize) : null;
+  const pages = ledger ? Math.max(1, Math.ceil(ledger.count / pageSize)) : 1;
+
+  function href(change: Record<string, string>) {
+    const params = new URLSearchParams(query);
+    for (const [key, value] of Object.entries(change)) params.set(key, value);
+    return `/manager/ledger?${params}`;
+  }
+
+  return (
+    <>
+      <PageHeading title="كشف حساب المنح والاستبدال" description="البطاقات الممنوحة والجوائز المستبدلة والفواتير المرتبطة بها" icon={ReceiptText} />
+      <nav className="segmented ledger-tabs" aria-label="نوع السجل">
+        <Link href={href({ mode: "issues" })} aria-current={isGrant ? "page" : undefined}>سجل المنح</Link>
+        <Link href={href({ mode: "redemptions" })} aria-current={!isGrant ? "page" : undefined}>سجل الاستبدال</Link>
+      </nav>
+      <div className="metric-grid ledger-metrics">
+        {ledger && <>
+          <article className="metric metric-rose"><Ticket aria-hidden="true" /><div>
+            <span>{isGrant ? "البطاقات الممنوحة" : "الجوائز المستبدلة"}</span><strong>{ledger.count.toLocaleString("ar-JO")}</strong>
+          </div></article>
+          <article className="metric metric-lavender"><ReceiptText aria-hidden="true" /><div>
+            <span>{isGrant ? "مبالغ الفواتير المرتبطة بالمنح" : "إجمالي الخصم الفعلي للفترة"}</span>
+            <strong>{money(ledger.amountFils)}</strong>
+          </div></article>
+        </>}
+      </div>
+      <section className="panel">
+        <div className="table-tools">
+          <LedgerFilters filters={filters} key={query.toString()} />
+          {ledger && <LedgerExport query={query.toString()} key={query.toString()} />}
+        </div>
+        {!filters.valid && <p className="notice notice-error" role="alert">حدّد تاريخ بداية وتاريخ نهاية صالحين.</p>}
+        {ledger && ledger.rows.length === 0 && <p className="empty-state">لا توجد سجلات في النتائج الحالية.</p>}
+        {ledger && ledger.rows.length > 0 && <LedgerTable rows={ledger.rows} isGrant={isGrant} />}
+        {pages > 1 && <nav className="pager" aria-label="صفحات كشف الحساب">
+          {filters.page > 1 && <Link className="button button-quiet" href={href({ page: String(Math.min(pages, filters.page - 1)) })}>السابق</Link>}
+          <span>{filters.page} من {pages}</span>
+          {filters.page < pages && <Link className="button button-quiet" href={href({ page: String(filters.page + 1) })}>التالي</Link>}
+        </nav>}
+      </section>
+    </>
+  );
+}
+
+function LedgerTable({ rows, isGrant }: { rows: LedgerRow[]; isGrant: boolean }) {
+  return (
+    <div className="table-wrap" tabIndex={0} role="region" aria-label="جدول الكشف">
+      <table className="data-table ledger-table">
+        <thead><tr><th>رقم البطاقة</th><th>رقم الفاتورة</th><th>{isGrant ? "المبلغ" : "الخصم الفعلي"}</th>
+          <th>الموظف</th><th>حالة البطاقة</th><th>التفاصيل</th></tr></thead>
+        <tbody>
+          {rows.map(row => (
+            <tr key={row.id}>
+              <th scope="row"><bdi title={row.id}>{row.id.slice(0, 8).toUpperCase()}</bdi></th>
+              <td><bdi>{(isGrant ? row.issue_receipt : row.redeem_receipt) ?? "—"}</bdi></td>
+              <td>{money(isGrant ? row.issue_amount_fils : row.applied_amount_fils)}</td>
+              <td>{(isGrant ? row.issuer : row.redeemer) ?? "—"}</td>
+              <td><span className={`badge badge-${row.status}`}>{cardStates[row.status]}</span></td>
+              <td><details className="ledger-details">
+                <summary aria-label={`تفاصيل البطاقة ${row.id.slice(0, 8).toUpperCase()}`}>عرض</summary>
+                <dl>
+                  <dt>رقم البطاقة الكامل</dt><dd><bdi>{row.id}</bdi></dd>
+                  <dt>الحملة</dt><dd>{row.campaign_name}</dd>
+                  {row.original_status === "cancelled" && <><dt>حالة الإغلاق</dt><dd>ملغاة</dd></>}
+                  <dt>فاتورة الإصدار</dt><dd><bdi>{row.issue_receipt}</bdi> · {money(row.issue_amount_fils)}</dd>
+                  <dt>موظف الإصدار</dt><dd>{row.issuer}</dd>
+                  <dt>وقت الإصدار</dt><dd>{displayTime(row.issued_at)}</dd>
+                  {row.prize_name && <><dt>الجائزة</dt><dd>{row.prize_name}</dd></>}
+                  {row.redeemed_at && <>
+                    <dt>فاتورة الاستبدال</dt><dd><bdi>{row.redeem_receipt ?? "—"}</bdi> · {money(row.purchase_net_fils)}</dd>
+                    <dt>موظف الاستبدال</dt><dd>{row.redeemer ?? "—"}</dd>
+                    <dt>وقت الاستبدال</dt><dd>{displayTime(row.redeemed_at)}</dd>
+                    <dt>المبلغ المؤهل</dt><dd>{money(row.eligible_amount_fils)}</dd>
+                    <dt>الخصم الفعلي</dt><dd>{money(row.applied_amount_fils)}</dd>
+                  </>}
+                </dl>
+              </details></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

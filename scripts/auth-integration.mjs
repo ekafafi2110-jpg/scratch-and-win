@@ -5,6 +5,7 @@ import { setTimeout } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
 import { bootstrapManager } from "./bootstrap-manager.mjs";
 import { localSupabaseSettings } from "./supabase-local.mjs";
+import { verifyManager } from "./manager-integration.mjs";
 import { verifyScratch } from "./scratch-integration.mjs";
 
 const { url, publishableKey, secretKey } = localSupabaseSettings();
@@ -15,7 +16,7 @@ const password = () => `Aa1-${randomBytes(24).toString("base64url")}`;
 function browser(cookies = new Map()) {
   return {
     copy() { return browser(new Map(cookies)); },
-    async call(path, status, { method = "GET", body, rejectOrigin = false, redirectTo, pageTitle } = {}) {
+    async call(path, status, { method = "GET", body, rejectOrigin = false, redirectTo, pageTitle, xlsx } = {}) {
       const response = await fetch(new URL(path, origin), {
         method,
         redirect: "manual",
@@ -36,6 +37,12 @@ function browser(cookies = new Map()) {
           cookies.set(cookie[1], cookie[2]);
         }
       }
+      if (xlsx) {
+        assert.equal(response.status, status, path);
+        assert.match(response.headers.get("content-type") ?? "", /spreadsheetml/);
+        assert.deepEqual(new Uint8Array(await response.arrayBuffer()).slice(0, 4), Uint8Array.of(80, 75, 3, 4));
+        return;
+      }
       if (redirectTo || pageTitle) {
         assert.equal(response.status, status, path);
         assert.match(response.headers.get("cache-control") ?? "", /no-store/, path);
@@ -47,7 +54,7 @@ function browser(cookies = new Map()) {
       const accepted = Array.isArray(status) ? status : [status];
       assert.ok(accepted.includes(response.status),
         `${method} ${path}: expected ${accepted.join(" or ")}, got ${response.status}${data?.error ? ` (${data.error})` : ""}`);
-      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.match(response.headers.get("cache-control") ?? "", /(?:^|,\s*)no-store(?:,|$)/);
       if (path.startsWith("/api/scratch")) assert.equal(response.headers.get("referrer-policy"), "no-referrer");
       return data;
     },
@@ -189,10 +196,24 @@ async function verifyAuth() {
     }),
   });
 
+  await verifyManager({ manager, managerDb, employee, anonymous: browser() });
+  await manager.call(staffPath, 204, { method: "PATCH", body: {
+    username: "updated-employee", canIssue: true, canRedeem: true,
+  } });
+  const combined = await employee.call("/api/auth/session", 200);
+  assert.ok(combined.canIssue && combined.canRedeem);
+  const changedUsername = (suppliedPassword, status = 200) => browser().call("/api/auth/login", status, {
+    method: "POST", body: { username: "updated-employee", password: suppliedPassword },
+  });
+  await signInEmployee(browser(), permanentPassword, 401);
+  await changedUsername(permanentPassword);
+
   const reset = await manager.call(`${staffPath}/reset-password`, 200, { method: "POST" });
   await employee.call("/api/auth/session", [401, 403]);
-  await signInEmployee(browser(), permanentPassword, 401);
-  const resetPending = await signInEmployee(employee, reset.temporaryPassword);
+  await changedUsername(permanentPassword, 401);
+  const resetPending = await employee.call("/api/auth/login", 200, {
+    method: "POST", body: { username: "updated-employee", password: reset.temporaryPassword },
+  });
   assert.ok(resetPending.mustChangePassword && !resetPending.canRedeem);
   await employee.call("/api/auth/logout", 204, { method: "POST" });
   await employee.call("/api/auth/session", 401);

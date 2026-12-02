@@ -27,7 +27,9 @@ describe("account inputs", () => {
     expect(parseStaffDisplayName({ username: "employee", displayName: "  سارة أحمد  " })).toBe("سارة أحمد");
     expect(parseStaffPatch({ displayName: "  Sara Ahmed ", canIssue: false }))
       .toEqual({ displayName: "Sara Ahmed", canIssue: false });
-    expect(parseStaffPatch({ displayName: "Sara", username: "replacement" })).toBeNull();
+    expect(parseStaffPatch({ displayName: "Sara", username: " Replacement " }))
+      .toEqual({ displayName: "Sara", username: "replacement" });
+    expect(parseStaffPatch({ username: "!" })).toBeNull();
     expect(parseStaffDisplayName({ displayName: "𐐀".repeat(100) })).toBe("𐐀".repeat(100));
   });
 

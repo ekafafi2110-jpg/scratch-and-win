@@ -13,6 +13,8 @@ export function POST(request: Request) {
     if (!username) problem(400, "invalid_username");
     const displayName = parseStaffDisplayName(input);
     if (!displayName) problem(400, "invalid_display_name");
-    return createStaff(username, displayName);
+    const { canIssue = false, canRedeem = false } = input as Record<string, unknown>;
+    if (typeof canIssue !== "boolean" || typeof canRedeem !== "boolean") problem(400, "invalid_employee_update");
+    return createStaff(username, displayName, canIssue, canRedeem);
   });
 }

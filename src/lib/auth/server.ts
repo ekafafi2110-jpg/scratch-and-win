@@ -93,8 +93,8 @@ export async function requireAccount(cookieMethods?: CookieMethodsServer) {
   return { client, access };
 }
 
-async function requireManager() {
-  const account = await requireAccount();
+export async function requireManager(cookieMethods?: CookieMethodsServer) {
+  const account = await requireAccount(cookieMethods);
   if (account.access.role !== "manager" || account.access.must_change_password) {
     problem(403, "manager_required");
   }
@@ -166,7 +166,7 @@ function temporaryPassword() {
   return `Aa1-${randomBytes(24).toString("base64url")}`;
 }
 
-export async function createStaff(username: string, displayName: string) {
+export async function createStaff(username: string, displayName: string, canIssue = false, canRedeem = false) {
   const { access } = await requireManager();
   const admin = serviceClient();
   const password = temporaryPassword();
@@ -177,8 +177,9 @@ export async function createStaff(username: string, displayName: string) {
   if (createError || !data.user) problem(502, "account_creation_failed");
 
   const id = data.user.id;
-  const { error } = await admin.rpc("scr02_register_account", {
+  const { error } = await admin.rpc("scr04_register_staff", {
     ...actorArgs(access), p_target: id, p_username: username, p_display_name: displayName,
+    p_can_issue: canIssue, p_can_redeem: canRedeem,
   });
   if (error) {
     // The Auth user may be removed only after verifying the database did not register it.
@@ -190,21 +191,30 @@ export async function createStaff(username: string, displayName: string) {
   return { userId: id, username, displayName, temporaryPassword: password };
 }
 
-export async function listStaff() {
-  const { client } = await requireManager();
-  const { data, error } = await client.from("profiles")
-    .select("id,username,display_name,active,must_change_password,staff_permissions(can_issue,can_redeem)")
-    .eq("role", "employee").order("username");
-  if (error) problem(502, "account_lookup_failed");
-  return { employees: data };
+export type Employee = {
+  id: string; username: string; display_name: string | null; active: boolean; must_change_password: boolean;
+  staff_permissions: { can_issue: boolean; can_redeem: boolean } | null;
+};
+
+export async function listStaff(cookieMethods?: CookieMethodsServer) {
+  const { client } = await requireManager(cookieMethods);
+  const employees: Employee[] = [];
+  for (let start = 0; ; start += 500) {
+    const { data, error } = await client.from("profiles")
+      .select("id,username,display_name,active,must_change_password,staff_permissions(can_issue,can_redeem)")
+      .eq("role", "employee").order("username").range(start, start + 499).returns<Employee[]>();
+    if (error) problem(502, "account_lookup_failed");
+    employees.push(...data);
+    if (data.length < 500) return { employees };
+  }
 }
 
 export async function updateStaff(id: string, patch: StaffPatch) {
   const { access } = await requireManager();
-  const { error } = await serviceClient().rpc("scr02_update_staff", {
+  const { error } = await serviceClient().rpc("scr04_edit_staff", {
     ...actorArgs(access), p_target: id, p_active: patch.active,
     p_can_issue: patch.canIssue, p_can_redeem: patch.canRedeem,
-    p_display_name: patch.displayName,
+    p_display_name: patch.displayName, p_username: patch.username,
   });
   if (error) databaseProblem(error.code);
 }
