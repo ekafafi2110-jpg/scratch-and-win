@@ -51,6 +51,7 @@ export async function verifyManager({ admin, actor, manager, managerDb, employee
   const publishReplacement = { action: "publish", campaignId: null, revision: replacement.revision };
   assert.equal((await save(manager, 409, publishReplacement)).error, "campaign_schedule_conflict");
 
+  let activeReplacement;
   await save(employee, 403, cancel);
   await save(manager, 400, { ...cancel, reason: " " });
   await verifyInventory({ manager, managerDb, employee, anonymous, batch, changeIssuance: async () => {
@@ -67,10 +68,11 @@ export async function verifyManager({ admin, actor, manager, managerDb, employee
     if (resumed === null) {
       assert.equal(published.error, "campaign_schedule_conflict");
       await save(manager, 204, pause);
-      await save(manager, 200, publishReplacement);
+      activeReplacement = await save(manager, 200, publishReplacement);
     } else {
       assert.equal(resumed.error, "campaign_schedule_conflict");
       assert.equal(published.version, 1);
+      activeReplacement = published;
     }
 
     await save(manager, 204, cancel);
@@ -99,6 +101,7 @@ export async function verifyManager({ admin, actor, manager, managerDb, employee
   await manager.call(`/manager/campaigns?campaign=${batch.campaign_id}`, 200, { pageTitle: content.settings.name });
   await manager.call("/manager/ledger?mode=redemptions&q=FLOW-CHECKOUT", 200, { pageTitle: "FLOW-CHECKOUT" });
   await manager.call(`${exportPath}?mode=redemptions&q=FLOW-CHECKOUT`, 200, { xlsx: true });
+  await save(manager, 204, { ...pause, campaignId: activeReplacement.campaign_id });
   console.log("PASS: manager routes, stale drafts, matched distribution, campaign pause, concurrent publish vs resume, permanent cancellation, real ledger and XLSX export.");
 }
 

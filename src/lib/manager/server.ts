@@ -1,20 +1,14 @@
 import "server-only";
 
 import { cache } from "react";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { notFound } from "next/navigation";
-import { actorArgs, requireManager, serviceClient } from "@/lib/auth/server";
+import { actorArgs, pageCookies, requireManager, serviceClient } from "@/lib/auth/server";
 import { HttpProblem, problem } from "@/lib/auth/http";
 import { isAccountId } from "@/lib/auth/inputs";
 import { canPublish, newDraft, parseDraft, textValue, type Campaign, type CampaignDraft, type CampaignWorkspace,
   type Tier } from "./campaign";
 import type { Ledger, ledgerFilters } from "./report";
-
-export async function pageCookies() {
-  const jar = await cookies();
-  return { getAll: () => jar.getAll(), setAll: () => {} };
-}
 
 export const pageManager = cache(async () => {
   try {

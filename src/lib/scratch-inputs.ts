@@ -33,6 +33,16 @@ export function issueInput(value: unknown) {
   return { campaignId, receiptNumber: receipt(receiptNumber), netAmountFils: integer(netAmountFils, 2147483647) };
 }
 
+export function workplaceIssueInput(value: unknown) {
+  const input = object(value);
+  if (input.recoverOnly !== undefined && typeof input.recoverOnly !== "boolean") problem(400, "invalid_input");
+  return {
+    receiptNumber: receipt(input.receiptNumber),
+    netAmountFils: integer(input.netAmountFils, 2147483647),
+    recoverOnly: input.recoverOnly === true,
+  };
+}
+
 export function customerInput(value: unknown) {
   const input = object(value);
   return {

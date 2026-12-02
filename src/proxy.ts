@@ -6,6 +6,13 @@ import { authCookieName, session } from "@/lib/auth/server";
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  if (pathname === "/scratch") {
+    const response = NextResponse.next();
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set("Cross-Origin-Resource-Policy", "same-origin");
+    return response;
+  }
   const updates: { name: string; value: string; options: CookieOptions }[] = [];
   let destination = "/login";
 
@@ -39,5 +46,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/login", "/change-password", "/manager/:path*", "/employee"],
+  matcher: ["/", "/login", "/change-password", "/manager/:path*", "/employee", "/scratch"],
 };

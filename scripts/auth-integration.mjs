@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { request } from "node:http";
 import { setTimeout } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
+import QRCode from "qrcode";
 import { bootstrapManager } from "./bootstrap-manager.mjs";
 import { localSupabaseSettings } from "./supabase-local.mjs";
 import { verifyManager } from "./manager-integration.mjs";
@@ -58,6 +61,41 @@ function browser(cookies = new Map()) {
       if (path.startsWith("/api/scratch")) assert.equal(response.headers.get("referrer-policy"), "no-referrer");
       return data;
     },
+  };
+}
+
+function previewBrowser(host) {
+  const cookies = new Map();
+  return async (path, body, { source = `https://${host}`, status = 200 } = {}) => {
+    const json = JSON.stringify(body);
+    // Keep the connection local while exercising Next.js with each preview hostname.
+    const outgoing = request(origin + path, {
+      method: "POST",
+      headers: {
+        Host: host, Origin: source, "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(json),
+        Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join("; "),
+      },
+      signal: AbortSignal.timeout(20_000),
+    });
+    const received = once(outgoing, "response");
+    outgoing.end(json);
+    const [response] = await received;
+    const chunks = [];
+    for await (const chunk of response) chunks.push(chunk);
+    const data = JSON.parse(Buffer.concat(chunks).toString());
+    assert.equal(response.statusCode, status, `${host}${path}: ${data.error ?? data.status ?? ""}`);
+    for (const cookie of response.headers["set-cookie"] ?? []) {
+      assert.match(cookie, /;\s*Secure(?:;|$)/i);
+      assert.match(cookie, /;\s*HttpOnly(?:;|$)/i);
+      const [, name, value] = /^(.*?)=([^;]*)/.exec(cookie);
+      cookies.set(name, value);
+    }
+    if (status === 403) {
+      assert.equal(data.error, "origin_denied");
+      assert.equal(response.headers["set-cookie"], undefined);
+    }
+    return data;
   };
 }
 
@@ -223,30 +261,78 @@ async function verifyAuth() {
   await employee.call("/login", 200, { pageTitle: "تسجيل الدخول" });
 
   console.log("PASS: actual Supabase Auth, manager bootstrap, staff routes, temporary password, session revocation, and protected page redirects.");
+  return { admin, actor, managerPassword };
 }
 
-const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", "55330"], {
-  env: {
-    ...process.env,
-    SCRATCH_APP_ORIGIN: origin,
-    SCRATCH_SUPABASE_URL: url,
-    SCRATCH_SUPABASE_PUBLISHABLE_KEY: publishableKey,
-    SCRATCH_SUPABASE_SECRET_KEY: secretKey,
-    SCRATCH_BROWSER_SIGNING_KEY: randomBytes(32).toString("hex"),
-  },
-  stdio: ["ignore", "ignore", "inherit"],
-});
+async function verifyPreview({ admin, actor, managerPassword }, hosts) {
+  const { data: campaign, error } = await admin.rpc("scr03_publish_version", {
+    ...actor, p_campaign: null, p_name: "Synthetic preview links",
+    p_starts_at: new Date(Date.now() - 60000).toISOString(), p_ends_at: null,
+    p_prizes: [{ tier: "standard", name: "Synthetic voucher", kind: "voucher", value_fils: 1000, quantity: hosts.length }],
+  });
+  assert.ok(!error && campaign?.campaign_id, error?.message);
+  const login = "/api/auth/login";
+  const issue = "/api/scratch/issue";
+  const credentials = { username: "synthetic-manager", password: managerPassword };
+  const external = "outside-preview.vercel.app";
+  const denied = { source: `https://${external}`, status: 403 };
 
-try {
-  let ready = false;
-  for (let attempt = 0; attempt < 40 && !ready; attempt += 1) {
-    if (app.exitCode !== null) throw new Error("The local Next.js server exited before becoming ready.");
-    ready = await fetch(`${origin}/`, { signal: AbortSignal.timeout(2_000) })
-      .then((response) => response.ok, () => false);
-    if (!ready) await setTimeout(500);
+  await previewBrowser(external)(login, credentials, denied);
+  for (const [index, host] of hosts.entries()) {
+    const call = previewBrowser(host);
+    await call(login, credentials, denied);
+    assert.equal((await call(login, credentials)).role, "manager");
+    const invoice = { campaignId: campaign.campaign_id, receiptNumber: `preview-${index}`, netAmountFils: 5000 };
+    await call(issue, invoice, denied);
+    await call(issue, invoice, { source: `https://${hosts[(index + 1) % hosts.length]}`, status: 403 });
+    assert.equal((await call(issue, invoice, { status: 428 })).error, "browser_required");
+    const issued = await call(issue, invoice);
+    assert.equal(issued.status, "issued");
+    assert.match(new URL(issued.open_url).hash, /^#open=[a-f0-9]{64}$/);
+    assert.equal(new URL(issued.open_url).origin, `https://${host}`);
+    assert.equal(new URL(issued.open_url).pathname, "/scratch");
+    assert.equal(issued.qr_data_url, await QRCode.toDataURL(issued.open_url, { errorCorrectionLevel: "M" }));
   }
-  if (!ready) throw new Error("The local Next.js server did not become ready.");
-  await verifyAuth();
-} finally {
-  app.kill("SIGTERM");
+  console.log("PASS: preview login, secure cookies, issuance and QR on all trusted hosts, and cross-origin rejection.");
 }
+
+async function withApp(env, verify) {
+  const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", "55330"], {
+    env: {
+      ...process.env,
+      SCRATCH_SUPABASE_URL: url,
+      SCRATCH_SUPABASE_PUBLISHABLE_KEY: publishableKey,
+      SCRATCH_SUPABASE_SECRET_KEY: secretKey,
+      SCRATCH_BROWSER_SIGNING_KEY: randomBytes(32).toString("hex"),
+      ...env,
+    },
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+
+  try {
+    let ready = false;
+    for (let attempt = 0; attempt < 40 && !ready; attempt += 1) {
+      if (app.exitCode !== null) throw new Error("The local Next.js server exited before becoming ready.");
+      ready = await fetch(`${origin}/`, { signal: AbortSignal.timeout(2_000) })
+        .then((response) => response.ok, () => false);
+      if (!ready) await setTimeout(500);
+    }
+    if (!ready) throw new Error("The local Next.js server did not become ready.");
+    return await verify();
+  } finally {
+    if (app.exitCode === null && app.signalCode === null) {
+      const exited = once(app, "exit");
+      app.kill("SIGTERM");
+      await exited;
+    }
+  }
+}
+
+const auth = await withApp({ SCRATCH_APP_ORIGIN: origin, VERCEL_ENV: "development" }, verifyAuth);
+const hosts = ["scratch-git-feature-team.vercel.app", "scratch-abc123-team.vercel.app", "scratch-test.example"];
+await withApp({
+  VERCEL_ENV: "preview",
+  VERCEL_BRANCH_URL: hosts[0],
+  VERCEL_URL: hosts[1],
+  SCRATCH_APP_ORIGIN: `https://${hosts[2]}`,
+}, () => verifyPreview(auth, hosts));

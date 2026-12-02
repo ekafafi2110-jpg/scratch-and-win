@@ -4,7 +4,7 @@ import { createServerClient, type CookieMethodsServer } from "@supabase/ssr";
 import { createClient, isAuthApiError, isAuthSessionMissingError, type SupabaseClient } from "@supabase/supabase-js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
-import { appOrigin, problem } from "./http";
+import { problem, usesSecureCookies } from "./http";
 import type { Credentials, PasswordChange, StaffPatch } from "./inputs";
 
 interface Access {
@@ -49,6 +49,11 @@ async function routeCookies(): Promise<CookieMethodsServer> {
   };
 }
 
+export async function pageCookies(): Promise<CookieMethodsServer> {
+  const jar = await cookies();
+  return { getAll: () => jar.getAll(), setAll: () => {} };
+}
+
 async function sessionClient(cookieMethods?: CookieMethodsServer) {
   return createServerClient(requiredEnv("SCRATCH_SUPABASE_URL"), requiredEnv("SCRATCH_SUPABASE_PUBLISHABLE_KEY"), {
     cookieOptions: {
@@ -56,7 +61,7 @@ async function sessionClient(cookieMethods?: CookieMethodsServer) {
       httpOnly: true,
       path: "/",
       sameSite: "lax",
-      secure: appOrigin().protocol === "https:",
+      secure: usesSecureCookies(),
     },
     cookies: cookieMethods ?? await routeCookies(),
     global: { fetch: fetchWithTimeout },
