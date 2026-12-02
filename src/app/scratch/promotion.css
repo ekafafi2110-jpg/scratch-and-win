@@ -1,0 +1,128 @@
+.promotion-shell {
+  min-height: 100dvh;
+  padding: clamp(.7rem, 3vw, 2rem);
+  background:
+    radial-gradient(ellipse at 50% 11%, #fff9dfe6 0, transparent 25rem),
+    repeating-linear-gradient(136deg, #ffffff45 0, #fff9f64d 16%, #f1e3dd42 34%, #ffffff80 46%, #fff6ef11 56%),
+    #faeee8;
+  color: #3b183c;
+}
+.promotion-content { width: min(100%, 37rem); margin-inline: auto; text-align: center; }
+.promotion-brand { display: flex; justify-content: center; align-items: center; margin: auto; padding: .35rem .8rem; }
+.promotion-brand .brand-copy strong { font-size: clamp(1.5rem, 6vw, 2.15rem); }
+.promotion-brand .brand-copy span { display: none; }
+.promotion-brand .brand-logo { width: clamp(2.6rem, 11vw, 3.8rem); }
+.promotion-staff-header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .3rem; margin-block-end: .65rem; }
+.promotion-staff-header .promotion-brand {
+  grid-column: 2; min-height: 3.5rem; border: 1px solid #fff; border-radius: 1.9rem; background: #fff9f9;
+  box-shadow: 0 5px 20px #5b31401a;
+}
+.promotion-staff-header .logout-form { grid-column: 3; justify-self: end; margin: 0; }
+.promotion-nav { margin-block: .5rem 1rem; }
+.promotion-art {
+  display: flex; align-items: center; justify-content: center; gap: clamp(.9rem, 8vw, 3.5rem);
+  height: 5.9rem; color: #a96412; font-size: 1.7rem;
+}
+.promotion-art span:last-child { font-size: 1.2rem; transform: translateY(-.8rem); }
+.promotion-parcel {
+  position: relative; display: block; width: 6.5rem; height: 3.85rem; margin-block-start: 1.3rem;
+  border-radius: .3rem .3rem .7rem .7rem;
+  background:
+    linear-gradient(90deg, transparent 40%, #a76418 41%, #f7ce65 45%, #fff0aa 49%, #d38c23 61%, transparent 62%),
+    linear-gradient(115deg, #fbe5ba, #fffdf3 42%, #e3c59b 57%, #fff7e4 88%);
+  box-shadow: inset 0 -.25rem .4rem #8f522d25, 0 .65rem 1.2rem #76502f3a;
+}
+.promotion-parcel::before {
+  content: ""; position: absolute; inset: -.35rem -.25rem auto; height: 1rem; border-radius: .28rem;
+  background: inherit; box-shadow: 0 3px 3px #8e5b2935;
+}
+.promotion-parcel b {
+  position: absolute; top: -1.4rem; left: .9rem; width: 2.55rem; height: 1.4rem;
+  border: .34rem solid #ce902f; border-radius: 75% 65% 25% 72%;
+  box-shadow: inset 0 .18rem .3rem #96521392, 0 -.12rem .2rem #ffe896;
+  background: linear-gradient(135deg, #8e4d10, #f8d77c 55%, #9d5917);
+  transform: rotate(13deg);
+}
+.promotion-parcel b + b { left: auto; right: .9rem; transform: scaleX(-1) rotate(13deg); }
+.promotion-staff-title, .promotion-customer-title {
+  margin: .1rem 0 .48rem; font-size: clamp(1.85rem, 7.5vw, 3.45rem); font-weight: 900; line-height: 1.2; overflow-wrap: anywhere;
+}
+.promotion-customer-title { color: #551644; text-shadow: 0 .15rem .2rem #f3cf975c; }
+.promotion-congratulations { font-size: 1.3rem; font-weight: 800; margin-bottom: 1rem; }
+.promotion-banner, .promotion-primary {
+  color: #fff9f2; border: 1px solid #e2ac57;
+  background: linear-gradient(167deg, #ad1251, #850a3a 57%, #5b0d30);
+  box-shadow: 0 4px 12px #9f541f38, inset 0 1px 3px #ffce836b;
+}
+.promotion-banner { border-radius: 999px; padding: .52rem .8rem .64rem; }
+.promotion-primary { min-height: 3rem; border-radius: 1.45rem; font-size: 1rem; }
+.promotion-primary:hover:not(:disabled) { background: #6b142f; }
+.promotion-staff-description { margin: .6rem 0 1rem; color: #594158; font-weight: 650; }
+.promotion-form, .promotion-fields, .promotion-result { display: grid; gap: .7rem; min-width: 0; }
+.promotion-fields { text-align: start; }
+.promotion-fields label > span { display: flex; align-items: center; gap: .4rem; }
+.promotion-panel, .promotion-state {
+  border: 1px solid #fff; border-radius: 1.4rem; padding: clamp(.75rem, 4vw, 1.3rem);
+  background: #fffaf9ee; box-shadow: 0 6px 21px #63465617;
+}
+.promotion-panel legend { padding-inline: .55rem; color: #5a3010; font-weight: 800; }
+.promotion-panel h2, .promotion-panel h3, .promotion-state h1 { font-size: 1.25rem; font-weight: 850; }
+.promotion-state { display: grid; gap: .65rem; margin-block: .6rem; }
+.promotion-qr {
+  display: block; width: min(100%, 13.75rem); height: auto; margin-inline: auto;
+  border: 1px solid #a76c32; border-radius: .6rem; background: white; image-rendering: pixelated;
+}
+.promotion-scan {
+  display: flex; flex-direction: column; gap: .6rem; min-height: 6rem; padding: .8rem;
+  border: 1px solid #d9a654; border-radius: 1.35rem; background: linear-gradient(137deg, #4c2359, #2f193d);
+  color: white; box-shadow: 0 5px 15px #5a225431;
+}
+.promotion-scan svg { color: #ffdf99; }
+.promotion-camera { display: grid; gap: .5rem; place-items: center; }
+.promotion-camera video { display: block; width: min(100%, 24rem); max-height: 16rem; background: #311b3a; border-radius: .8rem; }
+.promotion-camera video:not([src]) { aspect-ratio: 4 / 3; }
+.promotion-verified { display: flex; align-items: center; gap: .7rem; overflow-wrap: anywhere; }
+.promotion-verified > div { min-width: 0; }
+.promotion-prize-photo { width: 6.5rem; height: 6.5rem; object-fit: cover; border-radius: .85rem; }
+.promotion-prize-icon { width: 3.25rem; height: 3.25rem; color: #6e274a; }
+.promotion-silver { --rim: #888490; --shine: #fcf8ff; --metal-light: #e7e4ea; --metal-dark: #a6a0ad; color: #342739; }
+.promotion-gold { --rim: #a36821; --shine: #fff5c9; --metal-light: #f8d67d; --metal-dark: #ca8c30; color: #4b240f; }
+.promotion-metal, .promotion-tier {
+  background: repeating-linear-gradient(143deg, #ffffff03 0 2px, #ffffff20 2px 3px),
+    linear-gradient(142deg, var(--metal-dark), var(--shine) 29%, var(--metal-light) 42%, var(--metal-dark) 67%, var(--shine) 85%, var(--metal-light));
+  border: 1px solid var(--rim);
+  box-shadow: inset 0 0 0 3px #fff9, inset 0 0 0 5px #79562a55, 0 5px 15px #7a4c3438;
+}
+.promotion-tier { display: inline-block; border-radius: 999px; padding: .55rem 1.7rem; margin: .35rem 0 .85rem; font-size: 1.17rem; font-weight: 800; }
+.promotion-metal { border-radius: 1.5rem; padding: clamp(.75rem, 4vw, 1.55rem); }
+.promotion-metal-label { display: flex; justify-content: center; align-items: center; gap: .5rem; font-weight: 800; margin-bottom: .7rem; }
+.promotion-metal-label svg { width: 1.1rem; }
+.promotion-metal-gift { width: 2.3rem; height: 2.3rem; margin: .6rem auto 0; }
+.promotion-scratch-area {
+  position: relative; overflow: hidden; border-radius: .85rem;
+  background: linear-gradient(140deg, var(--shine), var(--metal-light)); box-shadow: inset 0 0 0 1px var(--rim);
+}
+.promotion-scratch-area span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 3.4rem; opacity: .62; }
+.promotion-scratch-area canvas { position: relative; display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; }
+.promotion-progress { display: flex; align-items: center; gap: .6rem; font-weight: 750; margin: .55rem .05rem 0; }
+.promotion-progress progress { flex: 1; width: 100%; height: .7rem; accent-color: #703350; }
+.promotion-fallback { margin-top: .6rem; background: #fff9; }
+.promotion-instruction { margin: .85rem 0 .25rem; font-weight: 750; }
+.promotion-time { font-size: .86rem; margin: .25rem 0 .65rem; color: #61495a; }
+.promotion-coupon { display: grid; justify-items: center; gap: .32rem; }
+.promotion-coupon h2 { font-size: clamp(1.35rem, 6vw, 2.45rem); line-height: 1.2; font-weight: 900; overflow-wrap: anywhere; min-width: 0; }
+.promotion-coupon h3 { font-weight: 800; }
+.promotion-coupon-details { width: 100%; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(5.25rem, .8fr); gap: .65rem; align-items: center; margin-top: .45rem; }
+.promotion-coupon-details .promotion-qr { width: min(100%, 10rem); grid-row: 1; grid-column: 2; }
+.promotion-coupon-details code {
+  display: block; padding: .35rem; margin: .22rem 0 .38rem; overflow-wrap: anywhere; user-select: all;
+  background: #fffb; border-radius: .46rem; color: #3b183c; font-size: clamp(.66rem, 2.7vw, .9rem);
+}
+.promotion-coupon-details p { font-size: .83rem; font-weight: 650; }
+
+@media (max-width: 420px) {
+  .promotion-staff-header { grid-template-columns: minmax(0, 1fr) auto; }
+  .promotion-staff-header .promotion-brand { grid-column: 1; justify-self: center; margin: 0; padding-inline: .45rem; }
+  .promotion-staff-header .logout-form { grid-column: 2; }
+  .promotion-staff-header .brand-copy strong { font-size: clamp(1.12rem, 5vw, 1.5rem); }
+}

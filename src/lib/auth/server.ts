@@ -49,6 +49,11 @@ async function routeCookies(): Promise<CookieMethodsServer> {
   };
 }
 
+export async function pageCookies(): Promise<CookieMethodsServer> {
+  const jar = await cookies();
+  return { getAll: () => jar.getAll(), setAll: () => {} };
+}
+
 async function sessionClient(cookieMethods?: CookieMethodsServer) {
   return createServerClient(requiredEnv("SCRATCH_SUPABASE_URL"), requiredEnv("SCRATCH_SUPABASE_PUBLISHABLE_KEY"), {
     cookieOptions: {

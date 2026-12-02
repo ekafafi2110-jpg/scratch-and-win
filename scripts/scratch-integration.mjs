@@ -19,9 +19,11 @@ export async function verifyScratch({ admin, managerDb, actor, browser, signInMa
   const campaign = await publish("Synthetic QR journey", 1);
   const issuer = browser();
   await signInManager(issuer);
-  const issue = { campaignId: campaign.campaign_id, receiptNumber: "flow-1", netAmountFils: 5000 };
+  const issue = { receiptNumber: "flow-1", netAmountFils: 5000 };
   await post(employee, issuePath, issue, 403);
   await post(issuer, issuePath, issue, 428);
+  assert.equal((await post(issuer, issuePath, { ...issue, recoverOnly: true })).status, "no_existing_card");
+  assert.equal((await post(issuer, issuePath, { ...issue, netAmountFils: 4999 })).status, "ineligible");
   const issued = await post(issuer, issuePath, issue);
   assert.equal(issued.status, "issued");
   const open = new URL(issued.open_url);
@@ -30,23 +32,37 @@ export async function verifyScratch({ admin, managerDb, actor, browser, signInMa
   const token = new URLSearchParams(open.hash.slice(1)).get("open");
   assert.ok(/^[a-f0-9]{64}$/.test(token ?? ""), "Open token is an opaque fragment");
   assert.ok(issued.qr_data_url.startsWith("data:image/png;base64,"));
-  assert.ok(!("prize" in issued || "redeem_token" in issued));
-  const reprinted = await post(issuer, issuePath, { ...issue, receiptNumber: " FLOW-1 " });
+  assert.ok(!("prize" in issued || "redeem_token" in issued || "tier" in issued));
+  const reprinted = await post(issuer, issuePath, { ...issue, receiptNumber: " FLOW-1 ", recoverOnly: true });
   assert.ok(reprinted.open_url === issued.open_url, "Same browser reprints the original QR");
 
+  assert.equal((await post(issuer, issuePath, { ...issue, netAmountFils: 10000 })).status, "duplicate_invoice");
+  assert.equal((await post(issuer, issuePath, { ...issue, receiptNumber: "flow-stock" })).status, "stock_exhausted");
   await post(issuer, customerPath, { token, progressBasisPoints: 6000 }, 403);
   await issuer.call("/api/auth/logout", 204, { method: "POST" });
   const blocked = await post(issuer, customerPath, { token, progressBasisPoints: 6000 }, 403);
   assert.equal(blocked.error, "issuer_browser");
   const customer = browser();
-  await post(customer, customerPath, { token, progressBasisPoints: 6000 }, 200);
+  await customer.call(open.pathname + open.hash, 200, { pageTitle: "بطاقة اكشط واربح" });
+  for (const request of [{ token }, { token, progressBasisPoints: 5999 }]) {
+    const covered = await post(customer, customerPath, request);
+    assert.equal(covered.status, "issued");
+    assert.equal(covered.tier, "standard");
+    assert.equal(covered.scratch_threshold_basis_points, 6000);
+    assert.ok(!("prize" in covered || "redeem_token" in covered || "qr_data_url" in covered));
+  }
   const revealed = await post(customer, customerPath, { token, progressBasisPoints: 6000 });
   assert.equal(revealed.status, "revealed");
   assert.ok(revealed.redeem_token !== token);
+  const reopened = await post(customer, customerPath, { token });
+  assert.equal(reopened.redeem_token, revealed.redeem_token);
+  assert.equal(reopened.redeem_expires_at, revealed.redeem_expires_at);
   assert.ok(revealed.qr_data_url.startsWith("data:image/png;base64,"));
   await signInManager(issuer);
   const scan = await post(issuer, redeemPath, { action: "quote", token: revealed.redeem_token });
   assert.equal(scan.status, "redeemable");
+  assert.equal(scan.redeem_expires_at, revealed.redeem_expires_at);
+  assert.equal((await post(issuer, redeemPath, { action: "quote", token })).status, "not_found");
   const missingReceipt = await post(issuer, redeemPath, { action: "confirm", token: revealed.redeem_token }, 400);
   assert.equal(missingReceipt.error, "receipt_required");
   const redemption = {
