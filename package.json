@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "db:local": "node scripts/supabase-local.mjs",
     "auth:bootstrap": "node scripts/bootstrap-manager.mjs",
