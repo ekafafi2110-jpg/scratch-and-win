@@ -13,8 +13,8 @@ const actions = {
   cancel: { label: "إلغاء الحملة نهائيًا", reason: "سبب الإلغاء" },
 };
 
-export function CampaignSettings({ value, onChange, save, published, paused, cancelled, changeIssuance }: {
-  value: Settings; onChange: (next: Settings) => void; save: () => void; published: boolean;
+export function CampaignSettings({ value, onChange, save, continueNext, published, paused, cancelled, changeIssuance }: {
+  value: Settings; onChange: (next: Settings) => void; save: () => void; continueNext: () => void; published: boolean;
   paused: boolean; cancelled: boolean; changeIssuance: (action: IssuanceAction, reason: string) => Promise<boolean>;
 }) {
   const [limited, setLimited] = useState(value.endsAt !== null);
@@ -108,7 +108,10 @@ export function CampaignSettings({ value, onChange, save, published, paused, can
         </div>
         <label className="check"><input type="checkbox" checked={value.releaseUnrevealedStock}
           onChange={event => update({ releaseUnrevealedStock: event.target.checked })} /> إعادة الجوائز غير المكشوفة إلى المخزون عند انتهاء البطاقة</label>
-        {!cancelled && <button className="button button-primary full-button">حفظ الإعدادات في المسودة</button>}
+        {!cancelled && <div className="button-row">
+          <button type="button" className="button button-quiet" onClick={save}>حفظ الإعدادات</button>
+          {!published && <button type="button" className="button button-primary" onClick={continueNext}>حفظ ومتابعة</button>}
+        </div>}
       </form>
       {published && <section className="panel">
         <div className="section-heading"><h2>إصدار البطاقات</h2></div>

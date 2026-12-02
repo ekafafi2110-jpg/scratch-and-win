@@ -10,9 +10,9 @@ import { PrizeEditor } from "./prize-editor";
 import { messageOf, sendManager } from "./request";
 
 const tabs = [
+  { id: "settings", label: "الإعدادات", icon: Settings2 },
   { id: "prizes", label: "تعريف الجوائز", icon: Gift },
   { id: "distribution", label: "توزيع الجوائز", icon: Layers },
-  { id: "settings", label: "الإعدادات", icon: Settings2 },
 ] as const;
 
 export type IssuanceAction = "pause" | "resume" | "cancel";
@@ -88,10 +88,25 @@ export function CampaignEditor({ campaign, workspace, initialTab }: {
       const result = await sendManager<{ campaign_id: string; version: number }>(endpoint, {
         action: "publish", campaignId, revision: saved,
       });
-      setNotice(`تم نشر الدفعة ${result.version}.`);
-      const destination = `/manager/campaigns?campaign=${result.campaign_id}&tab=distribution`;
+      setNotice(`تم إطلاق الحملة ونشر الدفعة ${result.version}.`);
+      const destination = campaignId ? `/manager/campaigns?campaign=${result.campaign_id}` : "/manager/campaigns?created=1";
       router.replace(destination);
       router.refresh();
+    });
+  }
+
+  function continueFromSettings() {
+    return run(async () => {
+      await save(draft);
+      setTab("prizes");
+    });
+  }
+
+  function continueFromPrizes() {
+    return run(async () => {
+      if (draft.prizes.length === 0) throw new Error("أضف جائزة واحدة على الأقل قبل متابعة التوزيع.");
+      await save(draft);
+      setTab("distribution");
     });
   }
 
@@ -114,7 +129,7 @@ export function CampaignEditor({ campaign, workspace, initialTab }: {
 
   return (
     <div aria-busy={busy}>
-      <nav className="segmented campaign-tabs" aria-label="أقسام إعدادات الحملة">
+      <nav className="segmented campaign-tabs" aria-label="خطوات الحملة">
         {tabs.map(({ id, label, icon: Icon }) =>
           <button type="button" key={id} disabled={busy} aria-pressed={tab === id} onClick={() => setTab(id)}>
             <Icon size={19} aria-hidden="true" /> {label}
@@ -124,11 +139,12 @@ export function CampaignEditor({ campaign, workspace, initialTab }: {
       {notice && <p className="notice notice-success" role="status">{notice}</p>}
       <fieldset disabled={busy || cancelled} className="editor-fields">
         <legend className="sr-only">إعدادات الحملة</legend>
-        {tab === "prizes" && <PrizeEditor prizes={draft.prizes} previews={previews} savePrize={savePrize} />}
+        {tab === "prizes" && <PrizeEditor prizes={draft.prizes} previews={previews} savePrize={savePrize}
+          continueNext={continueFromPrizes} />}
         {tab === "distribution" && <Distribution draft={draft} onChange={setDraft} save={saveDraft} publish={publish}
           version={workspace.version} />}
         {tab === "settings" && <CampaignSettings value={draft.settings}
-          onChange={settings => setDraft({ ...draft, settings })} save={saveDraft}
+          onChange={settings => setDraft({ ...draft, settings })} save={saveDraft} continueNext={continueFromSettings}
           published={campaign !== null} paused={paused} cancelled={cancelled} changeIssuance={changeIssuance} />}
       </fieldset>
     </div>

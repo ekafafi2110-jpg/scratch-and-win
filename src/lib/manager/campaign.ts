@@ -51,6 +51,14 @@ export function currentCampaign(campaigns: Campaign[], now = Date.now()) {
     && (!campaign.ends_at || Date.parse(campaign.ends_at) > now));
 }
 
+export function campaignStatus(campaign: Campaign, now = Date.now()) {
+  if (campaign.cancelled_at) return "ملغاة";
+  if (campaign.issuance_paused) return "موقوفة مؤقتًا";
+  if (campaign.starts_at && Date.parse(campaign.starts_at) > now) return "مجدولة";
+  if (campaign.ends_at && Date.parse(campaign.ends_at) <= now) return "منتهية";
+  return "فعالة";
+}
+
 export type CampaignWorkspace = {
   content: CampaignDraft;
   version: number;

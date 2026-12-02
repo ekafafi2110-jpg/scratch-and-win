@@ -76,13 +76,13 @@ export function Distribution({ draft, onChange, save, publish, version }: {
       </p>}
       <div className="button-row">
         <button type="button" className="button button-quiet" onClick={save}>حفظ توزيع المسودة</button>
-        <button type="button" className="button button-primary" disabled={!ready} onClick={() => setConfirm(true)}>نشر الدفعة</button>
+        <button type="button" className="button button-primary" disabled={!ready} onClick={() => setConfirm(true)}>إطلاق الحملة</button>
       </div>
       {confirm && ready && <div className="publish-confirm" role="group" aria-label="تأكيد نشر الدفعة">
         <p>{version > 0 ? "ستصبح هذه الدفعة مصدر المخزون للإصدارات الجديدة. تبقى البطاقات السابقة مرتبطة بدفعاتها."
           : "سيبدأ الإصدار وفق جدول الحملة بعد نشر الدفعة."}</p>
         <div className="button-row">
-          <button type="button" className="button button-primary" onClick={publish}>تأكيد النشر</button>
+          <button type="button" className="button button-primary" onClick={publish}>تأكيد إطلاق الحملة</button>
           <button type="button" className="button button-quiet" onClick={() => setConfirm(false)}>رجوع</button>
         </div>
       </div>}

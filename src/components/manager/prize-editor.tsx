@@ -12,8 +12,9 @@ function prizeDetail(prize: Prize) {
   return prize.costFils === null ? "صنف مجاني" : `التكلفة ${money(prize.costFils)}`;
 }
 
-export function PrizeEditor({ prizes, previews, savePrize }: {
+export function PrizeEditor({ prizes, previews, savePrize, continueNext }: {
   prizes: Prize[]; previews: Record<string, string>; savePrize: (prize: Prize, preview?: string) => Promise<boolean>;
+  continueNext: () => void;
 }) {
   const [selected, setSelected] = useState<Prize | null | undefined>();
   return (
@@ -38,6 +39,7 @@ export function PrizeEditor({ prizes, previews, savePrize }: {
         <button type="button" className="button button-outline full-button" onClick={() => setSelected(null)}>
           <Plus size={18} aria-hidden="true" /> إضافة جائزة
         </button>
+        <button type="button" className="button button-primary full-button" onClick={continueNext}>حفظ ومتابعة</button>
       </section>
       {selected !== undefined && <PrizeForm key={selected?.id ?? "new"} prize={selected} previews={previews}
         onSave={savePrize} onCancel={() => setSelected(undefined)} />}

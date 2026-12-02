@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canPublish, currentCampaign, newDraft, parseDraft, type Campaign, type CampaignDraft, type Prize } from "./campaign";
+import { campaignStatus, canPublish, currentCampaign, newDraft, parseDraft, type Campaign, type CampaignDraft, type Prize } from "./campaign";
 import { campaignPeriod, decimalUnits, displayDate, displayPercent, localToday, money, parseHours, showHours } from "./presentation";
 import { ledgerFilters } from "./report";
 
@@ -83,6 +83,17 @@ describe("campaign schedule and display", () => {
     expect(currentCampaign([upcoming, paused, cancelled, active], Date.parse(starts_at))).toBe(active);
     expect(currentCampaign([active, upcoming], Date.parse(ends_at))).toBe(upcoming);
     expect(currentCampaign([paused, cancelled], Date.parse(starts_at))).toBeUndefined();
+  });
+
+  it("labels current, future, ended, paused and permanently cancelled schedules", () => {
+    const base: Campaign = { id: "1", name: "Campaign", starts_at: "2026-12-02T10:00:00Z",
+      ends_at: "2026-12-02T12:00:00Z", issuance_paused: false, cancelled_at: null };
+    const now = Date.parse("2026-12-02T11:00:00Z");
+    expect(campaignStatus(base, now)).toBe("فعالة");
+    expect(campaignStatus({ ...base, starts_at: "2026-12-02T12:00:00Z" }, now)).toBe("مجدولة");
+    expect(campaignStatus({ ...base, ends_at: "2026-12-02T10:30:00Z" }, now)).toBe("منتهية");
+    expect(campaignStatus({ ...base, issuance_paused: true }, now)).toBe("موقوفة مؤقتًا");
+    expect(campaignStatus({ ...base, issuance_paused: true, cancelled_at: base.ends_at }, now)).toBe("ملغاة");
   });
 
   it("formats amounts, percentages, dates and Amman periods with Latin digits", () => {
