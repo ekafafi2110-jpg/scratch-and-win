@@ -25,7 +25,7 @@ npm run dev
 
 ## واجهات الدخول وإدارة الحسابات
 
-ترسل الطلبات المعدّلة ترويسة `Origin` المطابقة لـ`SCRATCH_APP_ORIGIN`. تُرسل الأجسام بصيغة JSON.
+في التطوير المحلي وProduction، يجب أن تطابق ترويسة `Origin` قيمة `SCRATCH_APP_ORIGIN`. في Vercel Preview، يقبل التطبيق روابط HTTPS المطابقة لعنوان الفرع `VERCEL_BRANCH_URL` أو عنوان النشر `VERCEL_URL` تلقائيًا عند إتاحة [متغيرات Vercel الرسمية](https://vercel.com/docs/environment-variables/system-environment-variables). يمكن ضبط `SCRATCH_APP_ORIGIN` مرة واحدة في Preview لرابط الاختبار الثابت. يجب أن تشير ترويستا `Origin` و`Host` إلى رابط المعاينة المعتمد نفسه، ويُستخدم ذلك الرابط في QR الإصدار ورسالة واتساب. تُرسل الأجسام بصيغة JSON.
 
 | الطريقة والمسار | الاستخدام |
 | --- | --- |

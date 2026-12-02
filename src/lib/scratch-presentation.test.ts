@@ -28,16 +28,18 @@ describe("scratch interface inputs", () => {
     }
   });
 
-  it("opens a WhatsApp draft with the exact card link for valid Jordanian mobile formats", () => {
-    const card = `https://store.example/scratch#open=${token}`;
-    for (const input of ["790000001", "0790000001", "+962 79-000-0001", "00962 790000001", "٠٧٩٠٠٠٠٠٠١"]) {
-      const link = new URL(whatsappCardLink(input, card)!);
-      expect(link.origin).toBe("https://wa.me");
-      expect(link.pathname).toBe("/962790000001");
-      expect(link.searchParams.get("text")?.split("\n").at(-1)).toBe(card);
-      expect(link.hash).toBe("");
-    }
-  });
+  it.each(["store.example", "scratch-git-feature-team.vercel.app", "scratch-abc123-team.vercel.app"])(
+    "opens a WhatsApp draft with the exact card link on %s", (host) => {
+      const card = `https://${host}/scratch#open=${token}`;
+      for (const input of ["790000001", "0790000001", "+962 79-000-0001", "00962 790000001", "٠٧٩٠٠٠٠٠٠١"]) {
+        const link = new URL(whatsappCardLink(input, card)!);
+        expect(link.origin).toBe("https://wa.me");
+        expect(link.pathname).toBe("/962790000001");
+        expect(link.searchParams.get("text")?.split("\n").at(-1)).toBe(card);
+        expect(link.hash).toBe("");
+      }
+    },
+  );
 
   it("rejects invalid, non-mobile and foreign numbers", () => {
     for (const input of ["", "079000001", "07900000011", "06 5000000", "+966790000001", "0790000001 ext 2", "797000001/"]) {

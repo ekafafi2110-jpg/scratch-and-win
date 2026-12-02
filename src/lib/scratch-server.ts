@@ -4,12 +4,11 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import QRCode from "qrcode";
 import { actorArgs, hasSignedInUser, requireAccount, serviceClient } from "./auth/server";
-import { appOrigin, jsonBody, mutation, problem } from "./auth/http";
+import { jsonBody, mutation, problem, usesSecureCookies } from "./auth/http";
 import { customerInput, issueInput, redeemInput, scratchTokenPattern, workplaceIssueInput } from "./scratch-inputs";
 
 async function browserIdentity() {
-  const origin = appOrigin();
-  const secure = origin.protocol === "https:";
+  const secure = usesSecureCookies();
   const name = secure ? "__Host-scratch-browser" : "scratch-browser";
   const key = process.env.SCRATCH_BROWSER_SIGNING_KEY;
   if (!key || !scratchTokenPattern.test(key)) throw new Error("Missing or invalid SCRATCH_BROWSER_SIGNING_KEY");
@@ -54,7 +53,7 @@ async function scratchRpc(
   return data;
 }
 
-export async function issueCard(input: unknown) {
+export async function issueCard(input: unknown, origin: URL) {
   const { access } = await requireAccount();
   if (!access.can_issue) problem(403, "permission_denied");
 
@@ -72,7 +71,7 @@ export async function issueCard(input: unknown) {
     : await scratchRpc("scr05_issue", { ...args, p_recover_only: recoverOnly });
   if (result.status !== "issued") return result;
   if (!open_token || !scratchTokenPattern.test(open_token)) problem(503, "scratch_unavailable");
-  const openUrl = new URL("/scratch", appOrigin());
+  const openUrl = new URL("/scratch", origin);
   openUrl.hash = new URLSearchParams({ open: open_token }).toString();
   return { ...result, open_url: openUrl.href, qr_data_url: await QRCode.toDataURL(openUrl.href, { errorCorrectionLevel: "M" }) };
 }
@@ -117,8 +116,8 @@ export async function redeemCard(input: unknown) {
   return result.status === "redeemable" ? { ...result, image_url: await prizeImage(image_path) } : result;
 }
 
-export async function scratchMutation(request: Request, operation: (input: unknown) => Promise<unknown>) {
-  const response = await mutation(request, async () => operation(await jsonBody(request)));
+export async function scratchMutation(request: Request, operation: (input: unknown, origin: URL) => Promise<unknown>) {
+  const response = await mutation(request, async (origin) => operation(await jsonBody(request), origin));
   response.headers.set("Referrer-Policy", "no-referrer");
   response.headers.set("Cross-Origin-Resource-Policy", "same-origin");
   if (response.status === 429) response.headers.set("Retry-After", "60");
