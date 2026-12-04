@@ -228,6 +228,10 @@ async function verifyPreviousReceipts({ issuer, employee, origin, post, publish,
   assert.equal(grant.count, 1);
   assert.equal(grant.rows[0].issue_kind, "exceptional");
   assert.equal(grant.rows[0].tier, "standard");
+  const { purchaseLocal: legacyTime, ...dateInput } = exceptionalData;
+  const dateReprint = await post(issuer, previousPath, { ...dateInput, purchaseDate: legacyTime.slice(0, 10) });
+  assert.equal(dateReprint.open_url, matching[0].open_url);
+  await post(employee, previousPath, { ...dateInput, purchaseDate: legacyTime.slice(0, 10) }, 403);
   assert.ok(grant.rows[0].purchased_at);
   assert.equal(grant.rows[0].prize_name, null);
   await verifyReporting({ managerDb, issuer, employee, campaign, purchaseLocal });

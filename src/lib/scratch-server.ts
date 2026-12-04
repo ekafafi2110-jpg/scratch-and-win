@@ -43,13 +43,13 @@ type ScratchStatus = {
 };
 
 async function scratchRpc(
-  name: "scr03_issue" | "scr05_issue" | "scr05b_issue_previous" | "scr05_customer" | "scr05_redeem",
+  name: "scr03_issue" | "scr05_issue" | "scr05b_issue_previous" | "scr05b_issue_previous_date" | "scr05_customer" | "scr05_redeem",
   args: Record<string, unknown>,
 ) {
   const { data, error } = await serviceClient().rpc(name, args).single<ScratchStatus>();
   if (error?.code === "42501") problem(403, "permission_denied");
   if (error?.code === "22023") problem(400, "invalid_input");
-  if (name === "scr05b_issue_previous" && (error?.code === "PGRST202" || error?.code === "42883")) {
+  if ((name === "scr05b_issue_previous" || name === "scr05b_issue_previous_date") && (error?.code === "PGRST202" || error?.code === "42883")) {
     problem(503, "previous_feature_unavailable");
   }
   if (error || !data || typeof data.status !== "string") problem(503, "scratch_unavailable");
@@ -78,13 +78,13 @@ export async function issueCard(input: unknown, origin: URL) {
 export async function issuePreviousCard(input: unknown, origin: URL) {
   const { access } = await requireAccount();
   if (!access.can_issue) problem(403, "permission_denied");
-  const { receiptNumber, netAmountFils, purchaseLocal } = previousIssueInput(input);
+  const invoice = previousIssueInput(input);
   const { nonce, established } = await browserIdentity();
   if (!established) problem(428, "browser_required");
-  const result = await scratchRpc("scr05b_issue_previous", {
-    ...actorArgs(access), p_receipt: receiptNumber, p_amount_fils: netAmountFils, p_browser: nonce,
-    p_purchase_local: purchaseLocal,
-  });
+  const args = { ...actorArgs(access), p_receipt: invoice.receiptNumber, p_amount_fils: invoice.netAmountFils, p_browser: nonce };
+  const result = "purchaseDate" in invoice
+    ? await scratchRpc("scr05b_issue_previous_date", { ...args, p_purchase_date: invoice.purchaseDate })
+    : await scratchRpc("scr05b_issue_previous", { ...args, p_purchase_local: invoice.purchaseLocal });
   return issueResponse(result, origin);
 }
 

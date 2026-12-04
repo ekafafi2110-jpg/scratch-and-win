@@ -26,6 +26,18 @@ describe("scratch request validation", () => {
     }
   });
 
+  it("validates an actual receipt date and keeps it separate from a timestamp", () => {
+    const input = { receiptNumber: " POS-DATE ", netAmountFils: 5001, verifiedReceipt: true };
+    expect(previousIssueInput({ ...input, purchaseDate: "2028-02-29" })).toEqual({
+      receiptNumber: "POS-DATE", netAmountFils: 5001, purchaseDate: "2028-02-29",
+    });
+    for (const purchaseDate of ["2026-02-29", "2026-11-31", "2026-12-04T00:00", ""]) {
+      expect(() => previousIssueInput({ ...input, purchaseDate })).toThrow("invalid_purchase_date");
+    }
+    expect(() => previousIssueInput({ ...input, purchaseDate: "2026-12-04", purchaseLocal: "2026-12-04T00:00" }))
+      .toThrow("invalid_purchase_date");
+  });
+
   it("accepts scratch progress as basis points and supports inspecting without revealing", () => {
     expect(customerInput({ token })).toEqual({ token, progressBasisPoints: null });
     expect(customerInput({ token, progressBasisPoints: 6000 }).progressBasisPoints).toBe(6000);

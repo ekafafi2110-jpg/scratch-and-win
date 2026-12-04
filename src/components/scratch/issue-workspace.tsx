@@ -11,7 +11,7 @@ type IssueResult = { status?: string; error?: string; qr_data_url?: string; open
 export function IssueWorkspace({ previous = false }: { previous?: boolean }) {
   const [number, setNumber] = useState("");
   const [amount, setAmount] = useState("");
-  const [purchaseLocal, setPurchaseLocal] = useState("");
+  const [purchaseDate, setPurchaseDate] = useState("");
   const [verifiedReceipt, setVerifiedReceipt] = useState(false);
   const [notice, setNotice] = useState("");
   const [card, setCard] = useState<{ qr: string; openUrl?: string }>();
@@ -29,7 +29,7 @@ export function IssueWorkspace({ previous = false }: { previous?: boolean }) {
       return;
     }
     const body = previous
-      ? { receiptNumber: number, netAmountFils, purchaseLocal, verifiedReceipt }
+      ? { receiptNumber: number, netAmountFils, purchaseDate, verifiedReceipt }
       : { receiptNumber: number, netAmountFils, recoverOnly };
     const path = previous ? "/previous-issue" : "/issue";
     locked.current = true;
@@ -79,7 +79,7 @@ export function IssueWorkspace({ previous = false }: { previous?: boolean }) {
     clearCard();
     setNumber("");
     setAmount("");
-    setPurchaseLocal("");
+    setPurchaseDate("");
     setVerifiedReceipt(false);
     requestAnimationFrame(() => receipt.current?.focus());
   }
@@ -122,13 +122,13 @@ export function IssueWorkspace({ previous = false }: { previous?: boolean }) {
             onChange={event => { setAmount(event.target.value); setVerifiedReceipt(false); }} placeholder="أدخل صافي المبلغ" />
         </label>
         {previous && <>
-          <label>تاريخ ووقت الشراء (بتوقيت عمّان)
-            <input className="field" type="datetime-local" step={1} lang="en-GB" required value={purchaseLocal}
-              onChange={event => { setPurchaseLocal(event.target.value); setVerifiedReceipt(false); }} />
+          <label>تاريخ الشراء حسب الفاتورة (بتوقيت عمّان)
+            <input className="field" type="date" lang="en-GB" required value={purchaseDate}
+              onChange={event => { setPurchaseDate(event.target.value); setVerifiedReceipt(false); }} />
           </label>
           <label className="check">
             <input type="checkbox" required checked={verifiedReceipt} onChange={event => setVerifiedReceipt(event.target.checked)} />
-            تحققت من رقم الفاتورة ووقتها وصافي المبلغ في الفاتورة الأصلية أو نقطة البيع.
+            تحققت من رقم الفاتورة وتاريخها وصافي المبلغ في الفاتورة الأصلية أو نقطة البيع.
           </label>
         </>}
       </fieldset>
