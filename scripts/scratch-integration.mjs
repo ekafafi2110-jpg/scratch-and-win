@@ -245,7 +245,11 @@ async function verifyPreviousReceipts({ issuer, employee, origin, post, publish,
 
 async function verifyDateReport({ admin, managerDb, actor, publish, issuer, employee, post, origin }) {
   const { campaign_id: campaign } = await publish("Synthetic date-only report", 1);
-  const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Amman", dateStyle: "short" }).format(new Date());
+  await setTimeout(1100);
+  const local = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Amman", dateStyle: "short", timeStyle: "medium",
+  }).format(new Date()).replace(" ", "T");
+  const day = local.slice(0, 10);
   const dateInput = { receiptNumber: "REPORT-DATE-ORDINARY", netAmountFils: 5123, verifiedReceipt: true, purchaseDate: day };
   const route = "/api/scratch/previous-issue";
   await post(employee, route, dateInput, 403);
@@ -262,27 +266,56 @@ async function verifyDateReport({ admin, managerDb, actor, publish, issuer, empl
   assert.equal((await post(issuer, route, noStock)).open_url, extra.open_url);
   assert.equal((await post(issuer, route, dateInput)).open_url, first.open_url);
 
+  const { purchaseDate, ...legacyInput } = dateInput;
+  const legacyReceipt = "REPORT-LEGACY-EXCEPTIONAL";
+  const legacy = await post(issuer, route, { ...legacyInput, receiptNumber: legacyReceipt, purchaseLocal: local });
+  assert.equal(legacy.status, "issued");
+  assert.equal((await post(issuer, route, { ...legacyInput, receiptNumber: legacyReceipt, purchaseDate })).open_url, legacy.open_url);
+
   const dayAfter = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
   const { data: ledger, error } = await managerDb.rpc("scr05c_ledger", {
-    p_campaign: campaign, p_mode: "issues", p_from: day, p_to: dayAfter, p_search: "REPORT-DATE", p_offset: 0, p_limit: 20,
-    p_card_status: "issued", p_issue_class: null,
+    p_campaign: campaign, p_mode: "issues", p_from: day, p_to: dayAfter, p_search: "REPORT", p_offset: 0, p_limit: 20,
+    p_card_status: "issued", p_issue_class: "exceptional",
   });
   assert.ok(!error, error?.message);
   assert.equal(ledger.count, 2);
   assert.equal(ledger.amountFils, 10246);
-  assert.deepEqual(ledger.rows.map(row => [row.purchased_on, row.purchased_at]), [[day, null], [day, null]]);
-  assert.deepEqual(ledger.rows.map(row => row.issue_kind).sort(), ["exceptional", "previous"]);
+  assert.deepEqual(ledger.rows.map(row => row.issue_receipt), [legacyReceipt, noStock.receiptNumber]);
+  assert.equal(ledger.rows[0].purchased_on, null);
+  assert.ok(ledger.rows[0].purchased_at);
+  assert.deepEqual([ledger.rows[1].purchased_on, ledger.rows[1].purchased_at], [day, null]);
   const query = new URLSearchParams({
-    campaign, q: noStock.receiptNumber, issue: "exceptional", period: "range", from: day, to: dayAfter, asOf: ledger.asOf,
+    campaign, q: "REPORT", status: "issued", issue: "exceptional", period: "range", from: day, to: dayAfter, asOf: ledger.asOf,
   });
-  await issuer.call(`/manager/ledger?${query}`, 200, { pageTitle: "تاريخ الشراء (عمّان)" });
+  const page = await issuer.call(`/manager/ledger?${query}`, 200, { pageTitle: "تاريخ الشراء (عمّان)" });
+  const rendered = day.split("-").reverse().join("/");
+  const renderedTime = `${rendered} ${local.slice(11, 16)}`;
+  const rows = page.match(/<tr(?:\s[^>]*)?>(?:(?!<\/tr>)[\s\S])*<\/tr>/g) ?? [];
+  const reportRows = rows.filter(row => row.includes(legacyReceipt) || row.includes(noStock.receiptNumber));
+  assert.equal(reportRows.length, 2);
+  assert.ok(reportRows[0].includes(legacyReceipt) && reportRows[0].includes(renderedTime));
+  assert.ok(reportRows[1].includes(noStock.receiptNumber) && reportRows[1].includes(rendered));
+  assert.doesNotMatch(reportRows[1], /وقت الشراء/);
+  assert.ok(!page.includes(dateInput.receiptNumber));
   const file = await issuer.call(`/api/manager/ledger/export?${query}`, 200, { xlsx: true });
   const workbook = Object.entries(unzipSync(file)).filter(([name]) => name.endsWith(".xml"));
   const sheet = strFromU8(workbook.find(([name]) => name === "xl/worksheets/sheet1.xml")[1]);
-  assert.doesNotMatch(sheet, /<c\b[^>]*\br="P2"[^>]*>[\s\S]*?<v>[^<]+<\/v>[^<]*<\/c>/);
-  assert.match(sheet, /<c\b[^>]*\br="R2"/);
-  const rendered = day.split("-").reverse().join("/");
-  assert.ok(workbook.some(([, value]) => strFromU8(value).includes(rendered)));
+  const strings = strFromU8(workbook.find(([name]) => name === "xl/sharedStrings.xml")[1]);
+  const values = [...strings.matchAll(/<si><t(?:\s[^>]*)?>([^<]*)<\/t><\/si>/g)].map(match => match[1]);
+  function cell(address) {
+    const match = new RegExp(`<c\\b([^>]*\\br="${address}"[^>]*)><v>([^<]*)<\\/v><\\/c>`).exec(sheet);
+    if (!match) return null;
+    return match[1].includes('t="s"') ? values[Number(match[2])] : match[2];
+  }
+  assert.equal(cell("D2"), legacyReceipt);
+  assert.equal(cell("D3"), noStock.receiptNumber);
+  assert.equal(cell("E2"), "5.123");
+  assert.equal(cell("E3"), "5.123");
+  assert.equal(cell("P2"), renderedTime);
+  assert.equal(cell("R2"), null);
+  assert.equal(cell("P3"), null);
+  assert.equal(cell("R3"), rendered);
+  assert.equal((sheet.match(/<row(?:\s|>)/g) ?? []).length, 3);
 
   const paused = await admin.rpc("scr03_pause_campaign", {
     ...actor, p_campaign: campaign, p_paused: true, p_reason: "Finish synthetic date-only report",
