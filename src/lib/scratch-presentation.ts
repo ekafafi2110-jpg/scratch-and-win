@@ -40,7 +40,7 @@ export function whatsappCardLink(input: string, openUrl: string) {
 export function prizeValue(prize: PrizeDetails) {
   if (prize.kind === "voucher" && prize.value_fils !== null) return `قسيمة بقيمة ${money(prize.value_fils)}`;
   if (prize.kind === "percentage_discount" && prize.discount_basis_points !== null) {
-    return `خصم ${displayPercent(prize.discount_basis_points)}`;
+    return `خصم ${displayPercent(prize.discount_basis_points / 100)}`;
   }
   return prize.kind === "free_item" ? "صنف مجاني" : null;
 }

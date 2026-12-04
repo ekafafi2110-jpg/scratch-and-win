@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountFils, couponNumber, couponToken, issueLinkToken, whatsappCardLink } from "./scratch-presentation";
+import { amountFils, couponNumber, couponToken, issueLinkToken, prizeValue, whatsappCardLink } from "./scratch-presentation";
 
 const token = "0123456789abcdef".repeat(4);
 
@@ -45,5 +45,22 @@ describe("scratch interface inputs", () => {
     for (const input of ["", "079000001", "07900000011", "06 5000000", "+966790000001", "0790000001 ext 2", "797000001/"]) {
       expect(whatsappCardLink(input, "https://store.example/scratch")).toBeNull();
     }
+  });
+});
+
+
+describe("displayed prize values", () => {
+  const prize = { name: "Test prize", value_fils: null, discount_basis_points: null, image_url: null };
+
+  it.each([[1000, "10%"], [1255, "12.55%"], [50, "0.5%"]])(
+    "formats %i basis points as %s", (basisPoints, label) => {
+      expect(prizeValue({ ...prize, kind: "percentage_discount", discount_basis_points: basisPoints }))
+        .toBe(`خصم ${label}`);
+    },
+  );
+
+  it("keeps fixed-value and free-item labels unchanged", () => {
+    expect(prizeValue({ ...prize, kind: "voucher", value_fils: 4500 })).toBe("قسيمة بقيمة 4.500 د.أ");
+    expect(prizeValue({ ...prize, kind: "free_item" })).toBe("صنف مجاني");
   });
 });
