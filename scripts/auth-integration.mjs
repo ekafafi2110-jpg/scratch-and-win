@@ -43,14 +43,19 @@ function browser(cookies = new Map()) {
       if (xlsx) {
         assert.equal(response.status, status, path);
         assert.match(response.headers.get("content-type") ?? "", /spreadsheetml/);
-        assert.deepEqual(new Uint8Array(await response.arrayBuffer()).slice(0, 4), Uint8Array.of(80, 75, 3, 4));
-        return;
+        const file = new Uint8Array(await response.arrayBuffer());
+        assert.deepEqual(file.slice(0, 4), Uint8Array.of(80, 75, 3, 4));
+        return file;
       }
       if (redirectTo || pageTitle) {
         assert.equal(response.status, status, path);
         assert.match(response.headers.get("cache-control") ?? "", /no-store/, path);
         if (redirectTo) assert.equal(new URL(response.headers.get("location"), origin).href, new URL(redirectTo, origin).href, path);
-        if (pageTitle) assert.ok((await response.text()).includes(pageTitle), path);
+        if (pageTitle) {
+          const page = await response.text();
+          assert.ok(page.includes(pageTitle), path);
+          return page;
+        }
         return;
       }
       const data = response.status === 204 ? null : await response.json();

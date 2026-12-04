@@ -21,7 +21,7 @@ function amount(fils: number | null): Cell {
 
 function cells(row: LedgerRow): Cell[] {
   return [
-    row.id, row.campaign_name, row.original_status === "cancelled" ? "منتهية (ملغاة)" : cardStates[row.status],
+    row.id, row.campaign_name, row.original_status === "cancelled" ? "ملغاة" : cardStates[row.status],
     row.issue_receipt, amount(row.issue_amount_fils), row.issuer, displayTime(row.issued_at), row.prize_name,
     row.redeem_receipt, row.redeemer, row.redeemed_at ? displayTime(row.redeemed_at) : null,
     amount(row.purchase_net_fils), amount(row.eligible_amount_fils), amount(row.applied_amount_fils),
@@ -34,9 +34,14 @@ export async function GET(request: Request) {
   const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
   try {
     const { client } = await requireManager();
-    const filters = ledgerFilters(new URL(request.url).searchParams);
+    const params = new URL(request.url).searchParams;
+    const filters = ledgerFilters(params);
+    const asOf = params.get("asOf") ?? undefined;
+    if (asOf && (!/^\d{4}-\d{2}-\d{2}T/.test(asOf) || !Number.isFinite(Date.parse(asOf)) || Date.parse(asOf) > Date.now())) {
+      problem(400, "invalid_date_range");
+    }
     if (!filters.valid) problem(400, "invalid_date_range");
-    const first = await getLedger(client, filters, 0, batchSize);
+    const first = await getLedger(client, filters, 0, batchSize, asOf);
     if (first.count > maxRows) problem(413, "export_too_large");
     const data: SheetData = [
       columns.map(value => ({ value, fontWeight: "bold", backgroundColor: "#F6E2E9" })),

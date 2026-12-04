@@ -359,3 +359,9 @@ label > .field { display: block; margin-top: .3rem; }
   }
   .mobile-action-label { display: inline; }
 }
+
+.dashboard-filter { margin-block-end: 1rem; }
+.campaign-stock + .campaign-stock { border-block-start: 1px solid var(--line, #e7dce4); margin-block-start: 1rem; padding-block-start: 1rem; }
+.ledger-scope { grid-column: 1 / -1; }
+.ledger-campaign { display: block; font-weight: 400; }
+.badge-exceptional { color: #fff; background: #762050; }

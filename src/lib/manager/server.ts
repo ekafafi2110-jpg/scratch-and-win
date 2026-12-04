@@ -21,7 +21,7 @@ export const pageManager = cache(async () => {
 
 export type ManagerClient = Awaited<ReturnType<typeof requireManager>>["client"];
 type PurchaseStats = {
-  issued: number; redeemed: number; unused: number; pending: number; closed: number;
+  issued: number; redeemed: number; unused: number; pending: number; closed: number; exceptional: number;
   redemptionRate: number; activity: { day: string; issued: number }[];
 };
 type Stock = {
@@ -58,22 +58,25 @@ export async function getExceptionalIssueSetting(client: ManagerClient, campaign
   return data.allow_exceptional_issue;
 }
 
-export async function getDashboard(client: ManagerClient, access: Awaited<ReturnType<typeof requireManager>>["access"], campaignId: string | null) {
-  const [stats, latest] = await Promise.all([
-    client.rpc("scr04_dashboard").single<PurchaseStats>(),
-    campaignId ? client.from("campaign_versions").select("id,version").eq("campaign_id", campaignId)
-      .order("version", { ascending: false }).limit(1).maybeSingle<{ id: string }>() : Promise.resolve(null),
-  ]);
-  if (stats.error) managerProblem(stats.error.code);
+export async function getDashboardStats(client: ManagerClient, campaignId: string | null) {
+  const { data, error } = await client.rpc("scr05c_dashboard", { p_campaign: campaignId }).single<PurchaseStats>();
+  if (error) managerProblem(error.code);
+  return data;
+}
+
+export async function getDashboardInventory(client: ManagerClient, access: Awaited<ReturnType<typeof requireManager>>["access"],
+  campaignId: string) {
+  const latest = await client.from("campaign_versions").select("id").eq("campaign_id", campaignId)
+    .order("version", { ascending: false }).limit(1).maybeSingle<{ id: string }>();
   if (latest?.error) managerProblem(latest.error.code);
-  if (!latest?.data) return { stats: stats.data, stock: [], alerts: [] };
+  if (!latest?.data) return { stock: [], alerts: [] };
   const [stock, alerts] = await Promise.all([
     serviceClient().rpc("scr05a_inventory", { ...actorArgs(access), p_campaign: campaignId }),
     client.from("alerts").select("tier,kind").eq("campaign_version_id", latest.data.id)
       .is("resolved_at", null).in("kind", ["stock_warning", "stock_critical", "stock_exhausted"]).returns<Alert[]>(),
   ]);
   if (stock.error || alerts.error) managerProblem(stock.error?.code ?? alerts.error?.code);
-  return { stats: stats.data, stock: Array.isArray(stock.data) ? stock.data as Stock[] : [], alerts: alerts.data ?? [] };
+  return { stock: Array.isArray(stock.data) ? stock.data as Stock[] : [], alerts: alerts.data ?? [] };
 }
 
 export async function getWorkspace(client: ManagerClient, access: Awaited<ReturnType<typeof requireManager>>["access"],
@@ -194,9 +197,11 @@ export async function campaignMutation(input: unknown) {
 }
 
 export async function getLedger(client: ManagerClient, filters: ReturnType<typeof ledgerFilters>, offset: number, limit: number, asOf?: string) {
-  const { data, error } = await client.rpc("scr04_ledger", {
+  const { data, error } = await client.rpc("scr05c_ledger", {
     p_mode: filters.mode, p_from: filters.from, p_to: filters.to,
-    p_search: filters.search, p_offset: offset, p_limit: limit, ...(asOf && { p_as_of: asOf }),
+    p_search: filters.search, p_offset: offset, p_limit: limit,
+    p_campaign: filters.campaign, p_card_status: filters.status, p_issue_class: filters.issueClass,
+    ...(asOf && { p_as_of: asOf }),
   }).single<Ledger>();
   if (error) managerProblem(error.code);
   return data;

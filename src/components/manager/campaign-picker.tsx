@@ -1,21 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import type { Campaign } from "@/lib/manager/campaign";
-
-export function CampaignPicker({ campaigns, selected, currentId }: {
-  campaigns: Campaign[]; selected: string; currentId?: string;
-}) {
-  const router = useRouter();
-  return (
-    <label>عرض حملة
-      <select className="field" value={selected}
-        onChange={event => router.push(`/manager/campaigns?campaign=${event.target.value}`)}>
-        <option value="" disabled>اختر حملة</option>
-        {campaigns.map(campaign => <option key={campaign.id} value={campaign.id}>
-          {campaign.name}{campaign.id === currentId ? " · الحالية" : ""}
-        </option>)}
-      </select>
-    </label>
-  );
+export function CampaignPicker({ campaigns, selected }: { campaigns: { id: string; name: string }[]; selected: string }) {
+  return <form action="/manager" className="filter-form dashboard-filter">
+    <label>الحملة <select name="campaign" className="field" defaultValue={selected}
+      onChange={event => event.currentTarget.form?.requestSubmit()}>
+      <option value="">الكل</option>
+      {campaigns.map(campaign => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}
+    </select></label>
+    <button className="button button-quiet">عرض الإحصائيات</button>
+  </form>;
 }

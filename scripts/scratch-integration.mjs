@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
+import { strFromU8, unzipSync } from "fflate";
 
 export async function verifyScratch({ admin, managerDb, actor, browser, signInManager, employee, origin }) {
   const issuePath = "/api/scratch/issue";
@@ -16,6 +17,10 @@ export async function verifyScratch({ admin, managerDb, actor, browser, signInMa
     assert.ok(!error, `Campaign publication failed: ${error?.message}`);
     return data;
   };
+
+  const dateIssuer = browser();
+  await signInManager(dateIssuer);
+  await verifyDateReport({ admin, managerDb, actor, publish, issuer: dateIssuer, employee, post, origin });
 
   const campaign = await publish("Synthetic QR journey", 1);
   const issuer = browser();
@@ -233,5 +238,138 @@ async function verifyPreviousReceipts({ issuer, employee, origin, post, publish,
   await post(employee, previousPath, { ...dateInput, purchaseDate: legacyTime.slice(0, 10) }, 403);
   assert.ok(grant.rows[0].purchased_at);
   assert.equal(grant.rows[0].prize_name, null);
+  await verifyReporting({ managerDb, issuer, employee, campaign, purchaseLocal });
   console.log("PASS: prior receipt API, concurrent last slot and normalized exceptional reprints, role checks, QR continuity, and unchanged inventory.");
+}
+
+
+async function verifyDateReport({ admin, managerDb, actor, publish, issuer, employee, post, origin }) {
+  const { campaign_id: campaign } = await publish("Synthetic date-only report", 1);
+  await setTimeout(1100);
+  const local = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Amman", dateStyle: "short", timeStyle: "medium",
+  }).format(new Date()).replace(" ", "T");
+  const day = local.slice(0, 10);
+  const dateInput = { receiptNumber: "REPORT-DATE-ORDINARY", netAmountFils: 5123, verifiedReceipt: true, purchaseDate: day };
+  const route = "/api/scratch/previous-issue";
+  await post(employee, route, dateInput, 403);
+  await post(issuer, route, dateInput, 428);
+  const first = await post(issuer, route, dateInput);
+  assert.equal(first.status, "issued");
+  assert.equal(new URL(first.open_url).origin, origin);
+  const noStock = { ...dateInput, receiptNumber: "REPORT-DATE-EXCEPTIONAL" };
+  assert.equal((await post(issuer, route, noStock)).status, "exceptional_disabled");
+  const enabled = await admin.rpc("scr05b_set_exceptional", { ...actor, p_campaign: campaign, p_enabled: true });
+  assert.ok(!enabled.error, enabled.error?.message);
+  const extra = await post(issuer, route, noStock);
+  assert.equal(extra.status, "issued");
+  assert.equal((await post(issuer, route, noStock)).open_url, extra.open_url);
+  assert.equal((await post(issuer, route, dateInput)).open_url, first.open_url);
+
+  const { purchaseDate, ...legacyInput } = dateInput;
+  const legacyReceipt = "REPORT-LEGACY-EXCEPTIONAL";
+  const legacy = await post(issuer, route, { ...legacyInput, receiptNumber: legacyReceipt, purchaseLocal: local });
+  assert.equal(legacy.status, "issued");
+  assert.equal((await post(issuer, route, { ...legacyInput, receiptNumber: legacyReceipt, purchaseDate })).open_url, legacy.open_url);
+
+  const dayAfter = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const { data: ledger, error } = await managerDb.rpc("scr05c_ledger", {
+    p_campaign: campaign, p_mode: "issues", p_from: day, p_to: dayAfter, p_search: "REPORT", p_offset: 0, p_limit: 20,
+    p_card_status: "issued", p_issue_class: "exceptional",
+  });
+  assert.ok(!error, error?.message);
+  assert.equal(ledger.count, 2);
+  assert.equal(ledger.amountFils, 10246);
+  assert.deepEqual(ledger.rows.map(row => row.issue_receipt), [legacyReceipt, noStock.receiptNumber]);
+  assert.equal(ledger.rows[0].purchased_on, null);
+  assert.ok(ledger.rows[0].purchased_at);
+  assert.deepEqual([ledger.rows[1].purchased_on, ledger.rows[1].purchased_at], [day, null]);
+  const query = new URLSearchParams({
+    campaign, q: "REPORT", status: "issued", issue: "exceptional", period: "range", from: day, to: dayAfter, asOf: ledger.asOf,
+  });
+  const page = await issuer.call(`/manager/ledger?${query}`, 200, { pageTitle: "تاريخ الشراء (عمّان)" });
+  const rendered = day.split("-").reverse().join("/");
+  const renderedTime = `${rendered} ${local.slice(11, 16)}`;
+  const rows = page.match(/<tr(?:\s[^>]*)?>(?:(?!<\/tr>)[\s\S])*<\/tr>/g) ?? [];
+  const reportRows = rows.filter(row => row.includes(legacyReceipt) || row.includes(noStock.receiptNumber));
+  assert.equal(reportRows.length, 2);
+  assert.ok(reportRows[0].includes(legacyReceipt) && reportRows[0].includes(renderedTime));
+  assert.ok(reportRows[1].includes(noStock.receiptNumber) && reportRows[1].includes(rendered));
+  assert.doesNotMatch(reportRows[1], /وقت الشراء/);
+  assert.ok(!page.includes(dateInput.receiptNumber));
+  const file = await issuer.call(`/api/manager/ledger/export?${query}`, 200, { xlsx: true });
+  const workbook = Object.entries(unzipSync(file)).filter(([name]) => name.endsWith(".xml"));
+  const sheet = strFromU8(workbook.find(([name]) => name === "xl/worksheets/sheet1.xml")[1]);
+  const strings = strFromU8(workbook.find(([name]) => name === "xl/sharedStrings.xml")[1]);
+  const values = [...strings.matchAll(/<si><t(?:\s[^>]*)?>([^<]*)<\/t><\/si>/g)].map(match => match[1]);
+  function cell(address) {
+    const match = new RegExp(`<c\\b([^>]*\\br="${address}"[^>]*)><v>([^<]*)<\\/v><\\/c>`).exec(sheet);
+    if (!match) return null;
+    return match[1].includes('t="s"') ? values[Number(match[2])] : match[2];
+  }
+  assert.equal(cell("D2"), legacyReceipt);
+  assert.equal(cell("D3"), noStock.receiptNumber);
+  assert.equal(cell("E2"), "5.123");
+  assert.equal(cell("E3"), "5.123");
+  assert.equal(cell("P2"), renderedTime);
+  assert.equal(cell("R2"), null);
+  assert.equal(cell("P3"), null);
+  assert.equal(cell("R3"), rendered);
+  assert.equal((sheet.match(/<row(?:\s|>)/g) ?? []).length, 3);
+
+  const paused = await admin.rpc("scr03_pause_campaign", {
+    ...actor, p_campaign: campaign, p_paused: true, p_reason: "Finish synthetic date-only report",
+  });
+  assert.ok(!paused.error, paused.error?.message);
+  console.log("PASS: date-only ordinary and exceptional QR recovery, ledger precision and date-only XLSX cells.");
+}
+
+async function verifyReporting({ managerDb, issuer, employee, campaign, purchaseLocal }) {
+  const report = async (name, args) => {
+    const { data, error } = await managerDb.rpc(name, args);
+    assert.ok(!error, error?.message);
+    return data;
+  };
+  const scoped = await report("scr05c_dashboard", { p_campaign: campaign });
+  const all = await report("scr05c_dashboard", { p_campaign: null });
+  assert.equal(scoped.issued, 2);
+  assert.equal(scoped.exceptional, 1);
+  assert.equal(scoped.redeemed, 0);
+  assert.equal(scoped.activity.reduce((total, day) => total + day.issued, 0), 2);
+  assert.ok(all.issued > scoped.issued && all.redeemed > scoped.redeemed);
+  assert.equal(all.redemptionRate, Math.round(1000 * all.redeemed / all.issued) / 10);
+  assert.equal(all.activity.reduce((total, day) => total + day.issued, 0), all.issued);
+  await issuer.call("/manager", 200, { pageTitle: "Synthetic subsequent campaign" });
+  await issuer.call(`/manager?campaign=${campaign}`, 200, { pageTitle: "الإصدارات الاستثنائية" });
+
+  const filters = {
+    p_mode: "issues", p_from: purchaseLocal.slice(0, 10), p_to: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+    p_campaign: campaign, p_search: "PREVIOUS", p_card_status: "issued", p_issue_class: "exceptional",
+    p_offset: 0, p_limit: 20,
+  };
+  const ledger = await report("scr05c_ledger", filters);
+  assert.equal(ledger.count, 1);
+  assert.equal(ledger.amountFils, 5001);
+  assert.equal(ledger.rows[0].issue_receipt, "PREVIOUS-EXCEPTIONAL-RACE");
+  assert.ok(ledger.rows[0].purchased_at);
+  assert.equal((await report("scr05c_ledger", { ...filters, p_card_status: "redeemed" })).count, 0);
+  assert.equal((await report("scr05c_ledger", { ...filters, p_issue_class: "ordinary" })).count, 1);
+  assert.equal((await report("scr05c_ledger", { ...filters, p_search: "NO SUCH RECEIPT" })).count, 0);
+  assert.equal((await report("scr05c_ledger", { ...filters, p_from: "2000-01-01", p_to: "2000-01-01" })).count, 0);
+  const query = new URLSearchParams({
+    campaign, mode: "issues", status: "issued", issue: "exceptional", q: "PREVIOUS",
+    period: "range", from: filters.p_from, to: filters.p_to, asOf: ledger.asOf,
+  });
+  await issuer.call(`/manager/ledger?${query}`, 200, { pageTitle: "PREVIOUS-EXCEPTIONAL-RACE" });
+  await employee.call(`/api/manager/ledger/export?${query}`, 403);
+  const xlsx = unzipSync(await issuer.call(`/api/manager/ledger/export?${query}`, 200, { xlsx: true }));
+  const worksheet = strFromU8(xlsx["xl/worksheets/sheet1.xml"]);
+  const workbookText = Object.entries(xlsx).filter(([name]) => name.endsWith(".xml"))
+    .map(([, contents]) => strFromU8(contents)).join("");
+  assert.match(workbookText, /PREVIOUS-EXCEPTIONAL-RACE/);
+  assert.doesNotMatch(workbookText, /PREVIOUS-ORDINARY-RACE|PREVIOUS-DISTINCT|FLOW-CHECKOUT/);
+  assert.match(worksheet, /<v>5\.001<\/v>/);
+  assert.match(workbookText, /0\.000/);
+  assert.equal((worksheet.match(/<row(?:\s|>)/g) ?? []).length, 2);
+  console.log("PASS: scoped and weighted dashboard, filtered receipt ledger, integer fils and XLSX row parity.");
 }
