@@ -43,7 +43,7 @@ export default async function EmployeePage({ searchParams }: { searchParams: Pro
             {showRedeem ? "استبدال الجائزة" : previous ? "إصدار عن فاتورة سابقة" : "إصدار بطاقة ربح"}
           </h1>
           <p className="promotion-staff-description">
-            {showRedeem ? "تحقق من الجائزة ثم أكّد تسليمها للعميل." : previous ? "للشراء خلال آخر 7 أيام وفق الفاتورة الأصلية." : "أدخل بيانات الفاتورة لإصدار بطاقة للعميل."}
+            {showRedeem ? "تحقق من الجائزة ثم أكّد تسليمها للعميل." : previous ? "أدخل تاريخ الفاتورة الأصلية. يُقبل تاريخ اليوم وحتى 7 أيام قبله بتوقيت عمّان." : "أدخل بيانات الفاتورة لإصدار بطاقة للعميل."}
           </p>
           {showRedeem ? <RedeemWorkspace /> : <IssueWorkspace key={previous ? "previous" : "current"} previous={previous} />}
         </> : <section className="promotion-state">

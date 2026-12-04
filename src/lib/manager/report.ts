@@ -8,6 +8,7 @@ export type LedgerRow = {
   issued_at: string;
   issue_kind?: IssueKind;
   tier?: keyof typeof tierNames;
+  purchased_on?: string | null;
   purchased_at?: string | null;
   issue_receipt: string;
   issue_amount_fils: number;
