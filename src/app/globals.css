@@ -310,6 +310,8 @@ label > .field { display: block; margin-top: .3rem; }
   .metric { padding: .55rem; gap: .3rem; }
   .allocation-row { grid-template-columns: minmax(0, 1fr) minmax(3.3rem, .35fr) auto; }
   .date-fields { flex-wrap: wrap; }
+  .tier-rule { grid-template-columns: auto minmax(0, 1fr); }
+  .tier-rule > span { grid-column: 1 / -1; }
 }
 
 .mobile-cell-label, .mobile-action-label { display: none; }
