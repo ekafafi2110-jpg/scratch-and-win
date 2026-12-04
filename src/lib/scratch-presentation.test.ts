@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountFils, couponNumber, couponToken, issueLinkToken, prizeValue, whatsappCardLink } from "./scratch-presentation";
+import { amountFils, couponNumber, couponToken, issueLinkToken, prizeValue, redemptionAmounts, whatsappCardLink } from "./scratch-presentation";
 
 const token = "0123456789abcdef".repeat(4);
 
@@ -62,5 +62,18 @@ describe("displayed prize values", () => {
   it("keeps fixed-value and free-item labels unchanged", () => {
     expect(prizeValue({ ...prize, kind: "voucher", value_fils: 4500 })).toBe("قسيمة بقيمة 4.500 د.أ");
     expect(prizeValue({ ...prize, kind: "free_item" })).toBe("صنف مجاني");
+  });
+});
+
+
+describe("a single pre-coupon redemption invoice amount", () => {
+  it("uses the whole invoice once as the discount base and purchase total", () => {
+    expect(redemptionAmounts("٦٫٠٠٠")).toEqual({ eligibleAmountFils: 6000, purchaseNetFils: 6000 });
+    expect(redemptionAmounts("6.123")).toEqual({ eligibleAmountFils: 6123, purchaseNetFils: 6123 });
+    expect(redemptionAmounts("0")).toEqual({ eligibleAmountFils: 0, purchaseNetFils: 0 });
+  });
+
+  it.each(["", "-1", "6.0001"])("does not send an invalid amount %s", (amount) => {
+    expect(redemptionAmounts(amount)).toBeNull();
   });
 });

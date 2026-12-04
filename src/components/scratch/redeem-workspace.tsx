@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useRef, useState, type FormEvent } from "react";
+import { useCallback, useId, useRef, useState, type FormEvent } from "react";
 import { ScanLine, ShieldCheck } from "lucide-react";
 import { displayTime, money } from "@/lib/manager/presentation";
-import { amountFils, couponToken, prizeValue, scratchMessage, type PrizeDetails } from "@/lib/scratch-presentation";
+import { couponToken, prizeValue, redemptionAmounts, scratchMessage, type PrizeDetails } from "@/lib/scratch-presentation";
 import { CameraScanner } from "./camera-scanner";
 import { scratchRequest } from "./request";
 import { PrizeImage } from "./visuals";
@@ -30,6 +30,7 @@ export function RedeemWorkspace() {
   const [camera, setCamera] = useState(false);
   const [busy, setBusy] = useState(false);
   const locked = useRef(false);
+  const purchaseHint = useId();
   const couponField = useRef<HTMLInputElement>(null);
 
   const request = useCallback(async (codeToken: string, action: "quote" | "confirm", checkout?: Checkout) => {
@@ -98,14 +99,12 @@ export function RedeemWorkspace() {
       void request(token, "confirm", { receiptNumber });
       return;
     }
-    const eligibleAmountFils = amountFils(String(form.get("eligible") ?? ""));
-    const purchase = String(form.get("purchase") ?? "").trim();
-    const purchaseNetFils = purchase ? amountFils(purchase) : eligibleAmountFils;
-    if (eligibleAmountFils === null || purchaseNetFils === null || eligibleAmountFils > purchaseNetFils) {
-      setNotice("أدخل مبالغ صحيحة. لا يمكن أن يتجاوز المبلغ المؤهل صافي السلة.");
+    const checkoutAmounts = redemptionAmounts(String(form.get("purchase") ?? ""));
+    if (!checkoutAmounts) {
+      setNotice("أدخل قيمة فاتورة الاستبدال بالدينار قبل خصم الكوبون.");
       return;
     }
-    void request(token, amounts ? "confirm" : "quote", { receiptNumber, eligibleAmountFils, purchaseNetFils });
+    void request(token, amounts ? "confirm" : "quote", { receiptNumber, ...checkoutAmounts });
   }
 
   function reset() {
@@ -153,12 +152,11 @@ export function RedeemWorkspace() {
               <input className="field" name="receipt" required maxLength={128} />
             </label>
             {quote.kind !== "free_item" && <>
-              <label>المبلغ المؤهل للخصم (دينار)
-                <input className="field" name="eligible" required inputMode="decimal" maxLength={16} />
+              <label>قيمة فاتورة الاستبدال
+                <input className="field" name="purchase" required inputMode="decimal" maxLength={16}
+                  aria-describedby={purchaseHint} />
               </label>
-              <label>صافي السلة قبل خصم الجائزة (عند اختلافه)
-                <input className="field" name="purchase" inputMode="decimal" maxLength={16} />
-              </label>
+              <small id={purchaseHint}>بالدينار، قبل خصم الكوبون.</small>
             </>}
             {amounts && <p role="status">الخصم {money(amounts.discount)} · صافي المدفوع {money(amounts.paid)}</p>}
           </fieldset>
