@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import QRCode from "qrcode";
 import { actorArgs, hasSignedInUser, requireAccount, serviceClient } from "./auth/server";
 import { jsonBody, mutation, problem, usesSecureCookies } from "./auth/http";
-import { customerInput, issueInput, redeemInput, scratchTokenPattern, workplaceIssueInput } from "./scratch-inputs";
+import { customerInput, issueInput, previousIssueInput, redeemInput, scratchTokenPattern, workplaceIssueInput } from "./scratch-inputs";
 
 async function browserIdentity() {
   const secure = usesSecureCookies();
@@ -43,12 +43,15 @@ type ScratchStatus = {
 };
 
 async function scratchRpc(
-  name: "scr03_issue" | "scr05_issue" | "scr05_customer" | "scr05_redeem",
+  name: "scr03_issue" | "scr05_issue" | "scr05b_issue_previous" | "scr05_customer" | "scr05_redeem",
   args: Record<string, unknown>,
 ) {
   const { data, error } = await serviceClient().rpc(name, args).single<ScratchStatus>();
   if (error?.code === "42501") problem(403, "permission_denied");
   if (error?.code === "22023") problem(400, "invalid_input");
+  if (name === "scr05b_issue_previous" && (error?.code === "PGRST202" || error?.code === "42883")) {
+    problem(503, "previous_feature_unavailable");
+  }
   if (error || !data || typeof data.status !== "string") problem(503, "scratch_unavailable");
   return data;
 }
@@ -66,9 +69,26 @@ export async function issueCard(input: unknown, origin: URL) {
   if (!established) problem(428, "browser_required");
 
   const args = { ...actorArgs(access), p_receipt: receiptNumber, p_amount_fils: netAmountFils, p_browser: nonce };
-  const { open_token, ...result } = campaignId
+  const result = campaignId
     ? await scratchRpc("scr03_issue", { ...args, p_campaign: campaignId })
     : await scratchRpc("scr05_issue", { ...args, p_recover_only: recoverOnly });
+  return issueResponse(result, origin);
+}
+
+export async function issuePreviousCard(input: unknown, origin: URL) {
+  const { access } = await requireAccount();
+  if (!access.can_issue) problem(403, "permission_denied");
+  const { receiptNumber, netAmountFils, purchaseLocal } = previousIssueInput(input);
+  const { nonce, established } = await browserIdentity();
+  if (!established) problem(428, "browser_required");
+  const result = await scratchRpc("scr05b_issue_previous", {
+    ...actorArgs(access), p_receipt: receiptNumber, p_amount_fils: netAmountFils, p_browser: nonce,
+    p_purchase_local: purchaseLocal,
+  });
+  return issueResponse(result, origin);
+}
+
+async function issueResponse({ open_token, ...result }: ScratchStatus, origin: URL) {
   if (result.status !== "issued") return result;
   if (!open_token || !scratchTokenPattern.test(open_token)) problem(503, "scratch_unavailable");
   const openUrl = new URL("/scratch", origin);

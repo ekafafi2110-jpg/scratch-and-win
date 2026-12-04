@@ -1,3 +1,4 @@
+import type { tierNames } from "./campaign";
 import { localToday, type CardState } from "./presentation";
 
 export type LedgerRow = {
@@ -5,6 +6,9 @@ export type LedgerRow = {
   status: CardState;
   original_status: string;
   issued_at: string;
+  issue_kind?: IssueKind;
+  tier?: keyof typeof tierNames;
+  purchased_at?: string | null;
   issue_receipt: string;
   issue_amount_fils: number;
   issuer: string;
@@ -17,6 +21,13 @@ export type LedgerRow = {
   campaign_name: string;
   prize_name: string | null;
 };
+type IssueKind = "ordinary" | "previous" | "exceptional" | "legacy_exceptional";
+const issueKinds: Record<IssueKind, string> = {
+  ordinary: "إصدار عادي", previous: "فاتورة سابقة", exceptional: "إصدار استثنائي",
+  legacy_exceptional: "تسوية استحقاق قديم",
+};
+export const issueKindLabel = (kind: IssueKind = "ordinary") => issueKinds[kind];
+
 export type Ledger = { count: number; amountFils: number; rows: LedgerRow[]; asOf: string };
 export const pageSize = 20;
 

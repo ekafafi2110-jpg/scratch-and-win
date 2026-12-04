@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { setTimeout } from "node:timers/promises";
 
 export async function verifyScratch({ admin, managerDb, actor, browser, signInManager, employee, origin }) {
   const issuePath = "/api/scratch/issue";
@@ -165,5 +166,68 @@ export async function verifyScratch({ admin, managerDb, actor, browser, signInMa
   assert.ok(!auditError, "Manager can verify the transactional audit trail");
   assert.deepEqual(events.map(({ action }) => action).sort(), ["card.issued", "card.redeemed", "card.revealed"]);
   await pause(other);
+  await verifyPreviousReceipts({ issuer, employee, origin, post, publish, rpc, actor, pause, issuePath, issueRace, managerDb });
   console.log("PASS: scratch API, separate QR codes, signed issuing browser guard through logout, and concurrent receipt, stock, reveal, and redemption.");
+}
+
+
+async function verifyPreviousReceipts({ issuer, employee, origin, post, publish, rpc, actor, pause, issuePath, issueRace, managerDb }) {
+  const previousPath = "/api/scratch/previous-issue";
+  const { campaign_id: campaign } = await publish("Synthetic previous receipts", 1);
+  // Record a POS timestamp strictly after the initial availability observation.
+  await setTimeout(1100);
+  const purchaseLocal = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Amman", dateStyle: "short", timeStyle: "medium",
+  }).format(new Date()).replace(" ", "T");
+  const data = { receiptNumber: "previous-http", netAmountFils: 5001, purchaseLocal, verifiedReceipt: true };
+  await issuer.call("/manager/previous-receipt", 200, { pageTitle: "إصدار عن فاتورة سابقة" });
+  await post(employee, previousPath, data, 403);
+  assert.equal((await post(issuer, previousPath, { ...data, verifiedReceipt: false }, 400)).error, "receipt_verification_required");
+  assert.equal((await post(issuer, previousPath, { ...data, receiptNumber: "race-retry" })).status, "duplicate_invoice");
+
+  const competing = await Promise.all([
+    post(issuer, previousPath, data),
+    issueRace(campaign, "previous-ordinary-race"),
+    post(issuer, previousPath, { ...data, receiptNumber: "previous-distinct" }),
+  ]);
+  assert.equal(competing.filter(entry => entry.status === "issued").length, 1);
+  assert.ok(competing.every(entry => ["issued", "stock_exhausted", "exceptional_disabled"].includes(entry.status)));
+
+  await rpc("scr05b_set_exceptional", { ...actor, p_campaign: campaign, p_enabled: true });
+  await pause(campaign);
+  const exceptionalData = { ...data, receiptNumber: "previous-exceptional-race" };
+  const exceptional = await Promise.all([
+    ...Array.from({ length: 4 }, () => post(issuer, previousPath, exceptionalData)),
+    issueRace(campaign, " PREVIOUS-EXCEPTIONAL-RACE "),
+  ]);
+  const matching = exceptional.slice(0, 4);
+  // If the ordinary request takes the receipt lock first, the paused campaign rejects it.
+  assert.ok(["duplicate_invoice", "campaign_unavailable"].includes(exceptional[4].status));
+  assert.ok(matching.every(card => card.status === "issued" && card.card_id === matching[0].card_id));
+  assert.equal(new URL(matching[0].open_url).origin, origin);
+  assert.ok(matching[0].qr_data_url.startsWith("data:image/png;base64,"));
+  assert.ok(!("prize" in matching[0] || "redeem_token" in matching[0]));
+  assert.equal((await post(issuer, issuePath, {
+    receiptNumber: exceptionalData.receiptNumber, netAmountFils: exceptionalData.netAmountFils, recoverOnly: true,
+  })).open_url, matching[0].open_url);
+  const { data: cards, error } = await managerDb.from("cards").select("issue_kind,prize_slot_id").eq("campaign_id", campaign);
+  assert.ok(!error);
+  assert.equal(cards.length, 2);
+  assert.deepEqual(cards.find(c => c.issue_kind === "exceptional"), { issue_kind: "exceptional", prize_slot_id: null });
+  const inventory = await rpc("scr05a_inventory", { ...actor, p_campaign: campaign });
+  const silver = inventory.find(item => item.tier === "standard");
+  assert.equal(silver.total_issued, 1);
+  assert.equal(silver.renewals_done, 0);
+  assert.equal(silver.remaining, 0);
+  const { data: grant, error: ledgerError } = await managerDb.rpc("scr04_ledger", {
+    p_mode: "issues", p_from: purchaseLocal.slice(0, 10), p_to: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+    p_search: "PREVIOUS-EXCEPTIONAL-RACE", p_offset: 0, p_limit: 20,
+  });
+  assert.ok(!ledgerError, ledgerError?.message);
+  assert.equal(grant.count, 1);
+  assert.equal(grant.rows[0].issue_kind, "exceptional");
+  assert.equal(grant.rows[0].tier, "standard");
+  assert.ok(grant.rows[0].purchased_at);
+  assert.equal(grant.rows[0].prize_name, null);
+  console.log("PASS: prior receipt API, concurrent last slot and normalized exceptional reprints, role checks, QR continuity, and unchanged inventory.");
 }

@@ -43,6 +43,19 @@ export function workplaceIssueInput(value: unknown) {
   };
 }
 
+export function previousIssueInput(value: unknown) {
+  const { receiptNumber, netAmountFils, purchaseLocal, verifiedReceipt } = object(value);
+  if (verifiedReceipt !== true) problem(400, "receipt_verification_required");
+  if (typeof purchaseLocal !== "string" || !/^20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(purchaseLocal)) {
+    problem(400, "invalid_purchase_time");
+  }
+  const date = new Date(purchaseLocal + "Z");
+  if (!Number.isFinite(date.valueOf()) || date.toISOString().slice(0, purchaseLocal.length) !== purchaseLocal) {
+    problem(400, "invalid_purchase_time");
+  }
+  return { receiptNumber: receipt(receiptNumber), netAmountFils: integer(netAmountFils, 2147483647), purchaseLocal };
+}
+
 export function customerInput(value: unknown) {
   const input = object(value);
   return {

@@ -50,6 +50,14 @@ export async function getCampaigns(client: ManagerClient) {
   return data;
 }
 
+export async function getExceptionalIssueSetting(client: ManagerClient, campaignId: string) {
+  const { data, error } = await client.from("campaigns").select("allow_exceptional_issue")
+    .eq("id", campaignId).single<{ allow_exceptional_issue: boolean }>();
+  if (error?.code === "42703" || error?.code === "PGRST204") return null;
+  if (error) managerProblem(error.code);
+  return data.allow_exceptional_issue;
+}
+
 export async function getDashboard(client: ManagerClient, access: Awaited<ReturnType<typeof requireManager>>["access"], campaignId: string | null) {
   const [stats, latest] = await Promise.all([
     client.rpc("scr04_dashboard").single<PurchaseStats>(),
@@ -124,6 +132,14 @@ export async function campaignMutation(input: unknown) {
     const reason = textValue(data.reason, 300);
     if (!data.campaignId || typeof data.paused !== "boolean" || !reason) problem(400, "invalid_campaign");
     const { error } = await serviceClient().rpc("scr03_pause_campaign", { ...actor, p_paused: data.paused, p_reason: reason });
+    if (error) managerProblem(error.code);
+    return;
+  }
+
+  if (data.action === "exceptional") {
+    if (!data.campaignId || typeof data.enabled !== "boolean") problem(400, "invalid_campaign");
+    const { error } = await serviceClient().rpc("scr05b_set_exceptional", { ...actor, p_enabled: data.enabled });
+    if (error?.code === "PGRST202" || error?.code === "42883") problem(503, "previous_feature_unavailable");
     if (error) managerProblem(error.code);
     return;
   }

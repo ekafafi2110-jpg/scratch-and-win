@@ -20,12 +20,13 @@ export type IssuanceAction = "pause" | "resume" | "cancel";
 export type EditorTab = typeof tabs[number]["id"];
 const endpoint = "/api/manager/campaigns";
 
-export function CampaignEditor({ campaign, workspace, initialTab, ended }: {
-  campaign: Campaign | null; workspace: CampaignWorkspace; initialTab: EditorTab; ended: boolean;
+export function CampaignEditor({ campaign, workspace, initialTab, ended, exceptionalEnabled }: {
+  campaign: Campaign | null; workspace: CampaignWorkspace; initialTab: EditorTab; ended: boolean; exceptionalEnabled: boolean | null;
 }) {
   const router = useRouter();
   const selection = useSearchParams().get("campaign");
   const published = workspace.version > 0;
+  const [exceptional, setExceptional] = useState(exceptionalEnabled);
   const [tab, setTab] = useState(published && initialTab === "prizes" ? "settings" : initialTab);
   const [draft, setDraft] = useState(workspace.content);
   const [revision, setRevision] = useState(workspace.revision);
@@ -96,6 +97,15 @@ export function CampaignEditor({ campaign, workspace, initialTab, ended }: {
     });
   }
 
+  function changeExceptional(enabled: boolean) {
+    return run(async () => {
+      await sendManager(endpoint, { action: "exceptional", campaignId, enabled });
+      setExceptional(enabled);
+      setNotice("حُفظ إعداد الإصدار الاستثنائي.");
+      router.refresh();
+    });
+  }
+
   function publish() {
     return run(async () => {
       if (!canPublish(draft)) throw new Error("راجع كميات توزيع الجوائز قبل النشر.");
@@ -162,6 +172,18 @@ export function CampaignEditor({ campaign, workspace, initialTab, ended }: {
         {tab === "settings" && <CampaignSettings value={draft.settings}
           onChange={settings => setDraft({ ...draft, settings })} save={saveSettings} continueNext={continueFromSettings}
           published={published} paused={paused} cancelled={cancelled} ended={ended} changeIssuance={changeIssuance} />}
+        {tab === "settings" && published && (
+          <section className="panel mt-3">
+            <div className="section-heading"><h2>الإصدار الاستثنائي عن فاتورة سابقة</h2></div>
+            {exceptional === null ? <p className="panel-note">هذه الميزة قيد التهيئة.</p> : (
+              <>
+                <p className="panel-note">يسمح ببطاقة إضافية عند نفاد المخزون فقط إذا ثبت استحقاق الفاتورة وقت الشراء.</p>
+                <label className="check"><input type="checkbox" checked={exceptional}
+                  onChange={event => void changeExceptional(event.target.checked)} /> السماح بالإصدار الاستثنائي</label>
+              </>
+            )}
+          </section>
+        )}
       </fieldset>
     </div>
   );

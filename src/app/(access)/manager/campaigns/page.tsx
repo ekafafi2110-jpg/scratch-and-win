@@ -4,7 +4,7 @@ import { CampaignEditor, type EditorTab } from "@/components/manager/campaign-ed
 import { PageHeading } from "@/components/manager/page-heading";
 import { campaignHasEnded, campaignStatus } from "@/lib/manager/campaign";
 import { campaignPeriod } from "@/lib/manager/presentation";
-import { getCampaigns, getWorkspace, pageManager } from "@/lib/manager/server";
+import { getCampaigns, getExceptionalIssueSetting, getWorkspace, pageManager } from "@/lib/manager/server";
 
 export const metadata = { title: "الحملات" };
 
@@ -18,7 +18,10 @@ export default async function CampaignPage({
   const { campaign: selected, tab, created } = await searchParams;
   const creating = selected === "new";
   const campaign = creating ? null : campaigns.find(item => item.id === selected) ?? null;
-  const workspace = campaign || creating ? await getWorkspace(client, access, campaign?.id ?? null) : null;
+  const [workspace, exceptionalEnabled] = await Promise.all([
+    campaign || creating ? getWorkspace(client, access, campaign?.id ?? null) : null,
+    campaign ? getExceptionalIssueSetting(client, campaign.id) : null,
+  ]);
   const initialTab = tab === "distribution" || tab === "prizes" ? tab : "settings";
   return (
     <>
@@ -49,7 +52,7 @@ export default async function CampaignPage({
       </div>}
       {campaign && <p className="campaign-period">{campaignPeriod(campaign.starts_at, campaign.ends_at)}</p>}
       {workspace && <CampaignEditor key={`${campaign?.id ?? "new"}:${workspace.version}:${initialTab}`}
-        campaign={campaign} workspace={workspace} initialTab={initialTab}
+        campaign={campaign} workspace={workspace} initialTab={initialTab} exceptionalEnabled={exceptionalEnabled}
         ended={Boolean(campaign && campaignHasEnded(campaign))} />}
     </>
   );

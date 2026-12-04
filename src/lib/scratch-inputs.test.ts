@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HttpProblem } from "./auth/http";
-import { customerInput, issueInput, redeemInput } from "./scratch-inputs";
+import { customerInput, issueInput, previousIssueInput, redeemInput } from "./scratch-inputs";
 
 const campaignId = "03000000-0000-0000-0000-000000000010";
 const token = "a".repeat(64);
@@ -12,6 +12,17 @@ describe("scratch request validation", () => {
     });
     for (const netAmountFils of [5.001, "5000", -1, 2147483648]) {
       expect(() => issueInput({ campaignId, receiptNumber: "POS-5", netAmountFils })).toThrow(HttpProblem);
+    }
+  });
+
+  it("requires POS confirmation and a valid Amman wall-clock receipt time", () => {
+    const input = { receiptNumber: " PREV-10 ", netAmountFils: 5001, purchaseLocal: "2026-12-04T17:13:02", verifiedReceipt: true };
+    expect(previousIssueInput(input)).toEqual({
+      receiptNumber: "PREV-10", netAmountFils: 5001, purchaseLocal: input.purchaseLocal,
+    });
+    expect(() => previousIssueInput({ ...input, verifiedReceipt: false })).toThrow("receipt_verification_required");
+    for (const purchaseLocal of ["", "2026-02-30T04:09", "2026-12-04T24:00", "2026-12-04T17:13Z", "2026-12-04T17:13+03:00"]) {
+      expect(() => previousIssueInput({ ...input, purchaseLocal })).toThrow("invalid_purchase_time");
     }
   });
 

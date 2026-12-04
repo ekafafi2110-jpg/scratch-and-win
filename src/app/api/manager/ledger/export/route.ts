@@ -1,9 +1,10 @@
+import { tierNames } from "@/lib/manager/campaign";
 import writeXlsxFile, { type Cell, type SheetData } from "write-excel-file/node";
 import { requireManager } from "@/lib/auth/server";
 import { HttpProblem, problem } from "@/lib/auth/http";
 import { getLedger } from "@/lib/manager/server";
 import { cardStates, displayTime } from "@/lib/manager/presentation";
-import { ledgerFilters, type LedgerRow } from "@/lib/manager/report";
+import { issueKindLabel, ledgerFilters, type LedgerRow } from "@/lib/manager/report";
 
 const maxRows = 25_000;
 const batchSize = 1000;
@@ -11,7 +12,7 @@ const batchSize = 1000;
 const columns = [
   "رقم البطاقة", "الحملة", "الحالة", "رقم فاتورة الإصدار", "مبلغ فاتورة الإصدار (د.أ)", "موظف الإصدار",
   "وقت الإصدار (عمّان)", "الجائزة", "رقم فاتورة الاستبدال", "موظف الاستبدال", "وقت الاستبدال (عمّان)",
-  "صافي فاتورة الاستبدال (د.أ)", "المبلغ المؤهل (د.أ)", "الخصم الفعلي (د.أ)",
+  "صافي فاتورة الاستبدال (د.أ)", "المبلغ المؤهل (د.أ)", "الخصم الفعلي (د.أ)", "نوع الإصدار", "وقت الشراء (عمّان)", "فئة البطاقة",
 ];
 
 function amount(fils: number | null): Cell {
@@ -24,6 +25,8 @@ function cells(row: LedgerRow): Cell[] {
     row.issue_receipt, amount(row.issue_amount_fils), row.issuer, displayTime(row.issued_at), row.prize_name,
     row.redeem_receipt, row.redeemer, row.redeemed_at ? displayTime(row.redeemed_at) : null,
     amount(row.purchase_net_fils), amount(row.eligible_amount_fils), amount(row.applied_amount_fils),
+    issueKindLabel(row.issue_kind), row.purchased_at ? displayTime(row.purchased_at) : null,
+    row.tier ? tierNames[row.tier] : null,
   ];
 }
 
