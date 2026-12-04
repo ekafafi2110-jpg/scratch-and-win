@@ -174,9 +174,8 @@ export function CampaignEditor({ campaign, workspace, initialTab, ended, excepti
           published={published} paused={paused} cancelled={cancelled} ended={ended} changeIssuance={changeIssuance} />}
         {tab === "settings" && published && (
           <section className="panel mt-3">
-            <div className="section-heading"><h2>السماح بالإصدار الاستثنائي</h2>
-              <InfoTip label="الإصدار الاستثنائي">يتيح إصدار جائزة إضافية عند ثبوت أهلية فاتورة سابقة وعدم توفر مخزونها العادي. لا يغيّر المخزون أو عدّاد التجديد، ويظل متوقفًا ما لم يفعّله المدير.</InfoTip>
-            </div>
+            <div className="section-heading"><h2>السماح بالإصدار الاستثنائي</h2></div>
+            <InfoTip label="الإصدار الاستثنائي">يتيح إصدار جائزة إضافية عند ثبوت أهلية فاتورة سابقة وعدم توفر مخزونها العادي. لا يغيّر المخزون أو عدّاد التجديد، ويظل متوقفًا ما لم يفعّله المدير.</InfoTip>
             {exceptional === null ? <p className="panel-note">هذه الميزة قيد التهيئة.</p> : (
               <>
                 <label className="check switch-row"><input type="checkbox" role="switch" checked={exceptional}

@@ -110,13 +110,11 @@ export function CampaignSettings({ value, onChange, save, continueNext, publishe
         </div>
         <fieldset className="schedule">
           <legend>التجديد التلقائي لكل فئة</legend>
-          <div className="helper-with-info">
-            <p className="panel-note">يمكن إضافة دورة التوزيع المعتمدة عند النفاد خلال مدة الحملة.</p>
-            <InfoTip label="التجديد التلقائي">السقف اختياري ولا يشمل الدورة الأصلية. يُطبّق المحرك الحد لكل فئة، ولا يغيّر البطاقات الصادرة.</InfoTip>
-          </div>
+          <p className="panel-note">يمكن إضافة دورة التوزيع المعتمدة عند النفاد خلال مدة الحملة.</p>
+          <InfoTip label="التجديد التلقائي">السقف اختياري ولا يشمل الدورة الأصلية. يُطبّق المحرك الحد لكل فئة، ولا يغيّر البطاقات الصادرة.</InfoTip>
           <label className="check switch-row"><input type="checkbox" role="switch" checked={value.renewalEnabled}
             onChange={event => update({ renewalEnabled: event.target.checked })} /> تفعيل التجديد عند نفاد مخزون الفئة</label>
-          <div className="label-with-help">
+          <div>
             <label>الحد الأقصى لمرات التجديد
               <input className="field numeric" type="number" min={0} max={2147483647} step={1}
                 placeholder="بلا حد" value={value.renewalLimit ?? ""}
@@ -125,7 +123,7 @@ export function CampaignSettings({ value, onChange, save, continueNext, publishe
             <InfoTip label="سقف التجديد">اترك الحقل فارغًا للتجديد بلا حد، أو أدخل صفرًا لمنع التجديد. يتقدم العداد مع كل دورة مكتملة ولا يُعاد ضبطه بتعديل السقف.</InfoTip>
           </div>
         </fieldset>
-          <div className="label-with-help">
+          <div>
             <label className="check"><input type="checkbox" checked={value.releaseUnrevealedStock} disabled={published}
               onChange={event => update({ releaseUnrevealedStock: event.target.checked })} /> إعادة الجوائز غير المكشوفة إلى المخزون عند انتهاء البطاقة</label>
             <InfoTip label="إعادة الجائزة عند انتهاء البطاقة">عند انتهاء بطاقة لم تُكشف، تعود جائزتها للمخزون. لا يغيّر هذا البطاقات التي سبق إصدارها أو الجوائز المكشوفة.</InfoTip>
