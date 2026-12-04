@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, BellRing, CircleX, Clock3, Gauge, Gift, QrCode, ScanLine, Ticket } from "lucide-react";
+import { Activity, BellRing, CircleX, Clock3, Gauge, Gift, Ticket } from "lucide-react";
 import { displayDate, displayNumber, displayPercent } from "@/lib/manager/presentation";
 import { CampaignPicker } from "@/components/manager/campaign-picker";
 import { PageHeading } from "@/components/manager/page-heading";
@@ -30,12 +30,8 @@ export default async function ManagerDashboard({ searchParams }: { searchParams:
   return (
     <>
       <PageHeading title="لوحة التحكم" description="أداء الحملات والبطاقات ومخزون الجوائز" icon={Gauge} />
-      <div className="button-row mb-4">
-        <Link className="button button-primary" href="/manager/issue"><QrCode size={18} aria-hidden="true" /> إصدار بطاقة</Link>
-        <Link className="button button-outline" href="/manager/redeem"><ScanLine size={18} aria-hidden="true" /> استبدال الجائزة</Link>
-      </div>
       <CampaignPicker campaigns={campaigns} key={campaign?.id ?? "all"} selected={campaign?.id ?? ""} />
-      <div className="metric-grid">
+      <div className="metric-grid dashboard-metrics">
         {metrics.map(({ label, value, icon: Icon, color }) => (
           <article className={`metric metric-${color}`} key={label}>
             <Icon aria-hidden="true" />
@@ -54,18 +50,45 @@ export default async function ManagerDashboard({ searchParams }: { searchParams:
                   const levels = alerts.filter(alert => alert.tier === item.tier).map(alert => alert.kind);
                   const alert = levels.includes("stock_exhausted") ? "نفد المخزون" : levels.includes("stock_critical")
                     ? "المخزون حرج" : levels.includes("stock_warning") ? "المخزون منخفض" : null;
+                  const utilization = item.quantity ? 100 * item.issued / item.quantity : 0;
+                  const cycleCounts = [
+                    ["متبقية", item.remaining], ["صادرة", item.issued], ["كمية الدورة", item.quantity],
+                  ] as const;
+                  const renewals = [
+                    ["المنفّذة", item.renewals_done],
+                    ["السقف", item.renewal_limit],
+                    ["المتبقية", item.renewals_remaining],
+                  ] as const;
                   return (
-                    <div className={`stock-line stock-${item.tier}`} key={item.tier}>
-                      <div><strong>جوائز الفئة {tierNames[item.tier]}</strong>
-                        <p>الدورة {item.cycle_no + 1} · الكمية {item.quantity} · المصدرة {item.issued} · المتبقية {item.remaining}</p>
-                        <p>استهلاك الدورة {displayPercent(item.quantity ? 100 * item.issued / item.quantity : 0)}</p>
-                        <p>التجديد {item.renewal_enabled ? "مفعّل" : "متوقف"} · المنفذ {item.renewals_done} · السقف {item.renewal_limit ?? "∞"} · المتبقي {item.renewals_remaining ?? "∞"}</p>
-                        <p>إجمالي البطاقات العادية {item.total_issued}</p>
+                    <article className={`stock-card stock-${item.tier}`} key={item.tier}>
+                      <header className="stock-card-heading">
+                        <h4>جوائز الفئة {tierNames[item.tier]}</h4>
+                        <span>الدورة <bdi>{displayNumber(item.cycle_no + 1)}</bdi></span>
+                      </header>
+                      <div className="stock-card-body">
+                        <dl className="stock-counts">
+                          {cycleCounts.map(([label, value]) => (
+                            <div key={label}><dt>{label}</dt><dd><bdi>{displayNumber(value)}</bdi></dd></div>
+                          ))}
+                        </dl>
+                        <div className="stock-utilization">
+                          <span>استهلاك الدورة</span><bdi>{displayPercent(utilization)}</bdi>
+                          <progress aria-label="استهلاك الدورة" max={100} value={utilization} />
+                        </div>
+                        <div className="stock-renewal">
+                          <p><strong>التجديد</strong> · {item.renewal_enabled ? "مفعّل" : "متوقف"}</p>
+                          <dl className="stock-counts">
+                            {renewals.map(([label, value]) => (
+                              <div key={label}><dt>{label}</dt><dd><bdi>{value === null ? "∞" : displayNumber(value)}</bdi></dd></div>
+                            ))}
+                          </dl>
+                        </div>
+                        <p className="stock-total">إجمالي البطاقات العادية <bdi>{displayNumber(item.total_issued)}</bdi></p>
                         {item.state === "renewable" && <p>تُضاف دورة عند الإصدار المؤهل التالي.</p>}
                         {item.state === "stock_exhausted" && <p>الإصدار متوقف لهذه الفئة.</p>}
                         {alert && <span className="badge badge-expired">{alert}</span>}
                       </div>
-                    </div>
+                    </article>
                   );
                 })}
               </section>
