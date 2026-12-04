@@ -100,19 +100,36 @@ export async function verifyScratch({ admin, managerDb, actor, browser, signInMa
   const issueRace = (campaignId, receiptNumber, browserKey = source) => rpc("scr03_issue", {
     ...actor, p_campaign: campaignId, p_receipt: receiptNumber, p_amount_fils: 5000, p_browser: browserKey,
   });
-  const competingIssues = await Promise.all([
-    issueRace(single, "race-shared"),
-    issueRace(single, " RACE-SHARED ", randomBytes(32).toString("hex")),
-    ...Array.from({ length: 5 }, (_, index) => issueRace(single, `race-slot-${index}`)),
-  ]);
-  const winner = competingIssues.find(entry => entry.status === "issued");
+  const receipts = ["race-shared", " RACE-SHARED ",
+    ...Array.from({ length: 5 }, (_, index) => `race-slot-${index}`)];
+  const competingIssues = await Promise.all(receipts.map((receipt, index) =>
+    issueRace(single, receipt, index === 1 ? randomBytes(32).toString("hex") : source)));
+  const winnerIndex = competingIssues.findIndex(entry => entry.status === "issued");
+  const winner = competingIssues[winnerIndex];
   assert.ok(winner?.open_token);
-  assert.deepEqual(competingIssues.map(({ status }) => status).sort(),
-    ["duplicate_invoice", "issued", ...Array(5).fill("stock_exhausted")]);
+  const receiptKeys = receipts.map(receipt => receipt.trim().toUpperCase());
+  const winningReceipt = receiptKeys[winnerIndex];
+  assert.deepEqual(competingIssues.map(({ status }) => status),
+    receiptKeys.map((receipt, index) => {
+      if (index === winnerIndex) return "issued";
+      return receipt === winningReceipt ? "duplicate_invoice" : "stock_exhausted";
+    }));
   assert.ok(competingIssues.every(entry => !("incident_id" in entry)));
-  const { data: recordedInvoices, error: blockedError } = await managerDb.from("invoices").select("id")
+
+  const { data: recordedInvoices, error: blockedError } = await managerDb.from("invoices")
+    .select("id,receipt_key,net_amount_fils").eq("campaign_id", single);
+  assert.ifError(blockedError);
+  assert.deepEqual(recordedInvoices.map(({ receipt_key, net_amount_fils }) => [receipt_key, net_amount_fils]),
+    [[winningReceipt, 5000]]);
+  const { data: recordedCards, error: cardsError } = await managerDb.from("cards").select("id,invoice_id")
     .eq("campaign_id", single);
-  assert.ok(!blockedError && recordedInvoices.length === 1);
+  assert.ifError(cardsError);
+  assert.deepEqual(recordedCards, [{ id: winner.card_id, invoice_id: recordedInvoices[0].id }]);
+  const lastSlotStock = await rpc("scr05a_inventory", { ...actor, p_campaign: single });
+  const lastSlotSilver = lastSlotStock.find(item => item.tier === "standard");
+  assert.equal(lastSlotSilver.total_issued, 1);
+  assert.equal(lastSlotSilver.remaining, 0);
+  assert.equal(lastSlotSilver.renewals_done, 0);
   const policy = await rpc("scr05a_settings", { ...actor, p_campaign: single });
   await rpc("scr05a_settings", { ...actor, p_campaign: single, p_expected_policy: policy.policyId,
     p_rules: { renewal_enabled: true, renewal_limit: 1 } });
@@ -138,7 +155,7 @@ export async function verifyScratch({ admin, managerDb, actor, browser, signInMa
 
   await pause(single);
   const { campaign_id: other } = await publish("Synthetic subsequent campaign", 2);
-  assert.equal((await issueRace(other, "race-shared")).status, "duplicate_invoice");
+  assert.equal((await issueRace(other, winningReceipt)).status, "duplicate_invoice");
   const repeat = await Promise.all(Array.from({ length: 4 }, () => issueRace(other, "race-retry")));
   assert.ok(repeat.every((entry) => entry.status === "issued" && entry.open_token === repeat[0].open_token));
   const revealRace = (openToken) => rpc("scr03_customer", {
