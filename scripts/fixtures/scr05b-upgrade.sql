@@ -34,7 +34,7 @@ create function pg_temp.snapshot() returns jsonb language sql as $$
 $$;
 create temporary table before_upgrade as select pg_temp.snapshot() as snapshot;
 
-\ir ../../supabase/migrations/20261204150000_scr_05b_previous_receipts.sql
+\ir ../../supabase/migrations/20261204123021_scr_05b_previous_receipts.sql
 
 do $$
 declare
