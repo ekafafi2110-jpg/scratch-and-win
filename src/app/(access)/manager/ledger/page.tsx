@@ -1,6 +1,6 @@
 import { tierNames } from "@/lib/manager/campaign";
 import Link from "next/link";
-import { ReceiptText, Ticket } from "lucide-react";
+import { ChevronDown, ReceiptText, Ticket } from "lucide-react";
 import { PageHeading } from "@/components/manager/page-heading";
 import { LedgerExport, LedgerFilters } from "@/components/manager/ledger-controls";
 import { cardStates, displayDate, displayNumber, displayTime, money } from "@/lib/manager/presentation";
@@ -63,7 +63,10 @@ export default async function LedgerPage({ searchParams }: {
         {filters.valid && filters.period && <p className="panel-note">من <bdi>{displayDate(filters.from)}</bdi> إلى <bdi>{displayDate(filters.to)}</bdi></p>}
         {!filters.valid && <p className="notice notice-error" role="alert">تحقّق من الفترة والفلاتر المختارة.</p>}
         {ledger && ledger.rows.length === 0 && <p className="empty-state">لا توجد سجلات في النتائج الحالية.</p>}
-        {ledger && ledger.rows.length > 0 && <LedgerTable rows={ledger.rows} isGrant={isGrant} />}
+        {ledger && ledger.rows.length > 0 && <>
+          <LedgerTable rows={ledger.rows} isGrant={isGrant} />
+          <LedgerStatement rows={ledger.rows} isGrant={isGrant} />
+        </>}
         {pages > 1 && <nav className="pager" aria-label="صفحات كشف الحساب">
           {filters.page > 1 && <Link className="button button-quiet" href={href({ page: String(Math.min(pages, filters.page - 1)) })}>السابق</Link>}
           <span>{filters.page} من {pages}</span>
@@ -76,7 +79,7 @@ export default async function LedgerPage({ searchParams }: {
 
 function LedgerTable({ rows, isGrant }: { rows: LedgerRow[]; isGrant: boolean }) {
   return (
-    <div className="table-wrap responsive-table" role="region" aria-label="جدول الكشف">
+    <div className="table-wrap ledger-desktop" role="region" aria-label="جدول الكشف">
       <table className="data-table ledger-table" role="table">
         <thead role="rowgroup"><tr role="row"><th role="columnheader">رقم البطاقة</th><th role="columnheader">رقم الفاتورة</th><th role="columnheader">{isGrant ? "المبلغ" : "الخصم الفعلي"}</th>
           <th role="columnheader">الموظف</th><th role="columnheader">حالة البطاقة</th></tr></thead>
@@ -96,6 +99,35 @@ function LedgerTable({ rows, isGrant }: { rows: LedgerRow[]; isGrant: boolean })
         </tbody>
       </table>
     </div>
+  );
+}
+
+function LedgerStatement({ rows, isGrant }: { rows: LedgerRow[]; isGrant: boolean }) {
+  return (
+    <ul className="ledger-statement" aria-label="سجلات كشف الحساب">
+      {rows.map(row => {
+        const receipt = (isGrant ? row.issue_receipt : row.redeem_receipt) ?? "—";
+        const card = row.id.slice(0, 8).toUpperCase();
+        return (
+          <li key={row.id}>
+            <details className="ledger-details">
+              <summary>
+                <span className="ledger-statement-main">
+                  <span>فاتورة <bdi>{receipt}</bdi></span>
+                  <span className={`badge badge-${row.status}`}>{row.original_status === "cancelled" ? "ملغاة" : cardStates[row.status]}</span>
+                </span>
+                <span className="ledger-statement-meta">
+                  <span>بطاقة <bdi title={row.id}>{card}</bdi></span>
+                  <span>الخصم الفعلي <bdi>{money(row.redeemed_at ? row.applied_amount_fils : null)}</bdi></span>
+                </span>
+                <ChevronDown className="ledger-statement-chevron" size={16} aria-hidden="true" />
+              </summary>
+              <LedgerDetails row={row} />
+            </details>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
