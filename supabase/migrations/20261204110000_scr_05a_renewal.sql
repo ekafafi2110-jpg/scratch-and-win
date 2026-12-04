@@ -356,6 +356,9 @@ create or replace function public.scr03_release_reserve(
 returns jsonb language plpgsql security definer set search_path = '' as $$
 begin
   perform private.scr03_require_actor(p_actor, p_actor_session, 'manager');
+  if p_version is null or p_tier is null or p_tier not in ('standard', 'premium')
+    or nullif(btrim(p_reason), '') is null
+  then raise invalid_parameter_value using message = 'Reserve release requires the former version, tier and reason'; end if;
   raise object_not_in_prerequisite_state using message = 'Reserve release is retired';
 end;
 $$;
@@ -364,6 +367,7 @@ create or replace function public.scr03_settle_incident(p_actor uuid, p_actor_se
 returns jsonb language plpgsql security definer set search_path = '' as $$
 begin
   perform private.scr03_require_actor(p_actor, p_actor_session, 'manager');
+  if p_incident is null then raise invalid_parameter_value using message = 'An incident ID is required'; end if;
   raise object_not_in_prerequisite_state using message = 'Entitlement settlement is retired';
 end;
 $$;
