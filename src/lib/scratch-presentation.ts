@@ -29,6 +29,11 @@ export function amountFils(input: string) {
   return Number.isSafeInteger(amount) && amount >= 0 && amount <= 2147483647 ? amount : null;
 }
 
+export function redemptionAmounts(input: string) {
+  const purchaseNetFils = amountFils(input);
+  return purchaseNetFils === null ? null : { eligibleAmountFils: purchaseNetFils, purchaseNetFils };
+}
+
 export function whatsappCardLink(input: string, openUrl: string) {
   const local = asciiDigits(input.trim()).replace(/[\s()-]/g, "").replace(/^(?:\+962|00962|962|0)/, "");
   if (!/^7[0-9]{8}$/.test(local)) return null;
@@ -40,7 +45,7 @@ export function whatsappCardLink(input: string, openUrl: string) {
 export function prizeValue(prize: PrizeDetails) {
   if (prize.kind === "voucher" && prize.value_fils !== null) return `قسيمة بقيمة ${money(prize.value_fils)}`;
   if (prize.kind === "percentage_discount" && prize.discount_basis_points !== null) {
-    return `خصم ${displayPercent(prize.discount_basis_points)}`;
+    return `خصم ${displayPercent(prize.discount_basis_points / 100)}`;
   }
   return prize.kind === "free_item" ? "صنف مجاني" : null;
 }
