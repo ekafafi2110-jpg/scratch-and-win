@@ -221,7 +221,7 @@ async function verifyPreviousReceipts({ issuer, employee, origin, post, publish,
   assert.equal(silver.remaining, 0);
   const { data: grant, error: ledgerError } = await managerDb.rpc("scr04_ledger", {
     p_mode: "issues", p_from: purchaseLocal.slice(0, 10), p_to: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-    p_search: "PREVIOUS-EXCEPTIONAL-RACE",
+    p_search: "PREVIOUS-EXCEPTIONAL-RACE", p_offset: 0, p_limit: 20,
   });
   assert.ok(!ledgerError, ledgerError?.message);
   assert.equal(grant.count, 1);

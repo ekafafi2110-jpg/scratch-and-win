@@ -153,10 +153,9 @@ begin
   ) locked;
   operation_time := clock_timestamp();
   if purchased_at < operation_time - interval '168 hours' then return jsonb_build_object('status', 'purchase_too_old'); end if;
-  if (select count(*) from private.scr05b_campaign_at(purchased_at)) <> 1
-  then return jsonb_build_object('status', 'history_unavailable'); end if;
-  select * into strict proof from private.scr05b_campaign_at(purchased_at);
-  if proof.proven is distinct from true or (proof.campaign_id = any(locked_campaigns)) is distinct from true
+  select p.*, count(*) over () as candidate_count into proof from private.scr05b_campaign_at(purchased_at) p limit 1;
+  if proof.candidate_count is distinct from 1::bigint or proof.proven is distinct from true
+    or (proof.campaign_id = any(locked_campaigns)) is distinct from true
   then return jsonb_build_object('status', 'history_unavailable'); end if;
   select * into strict campaign from public.campaigns where id = proof.campaign_id;
   select * into strict rules from public.campaign_versions where id = proof.version_id;
