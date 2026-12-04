@@ -13,9 +13,9 @@ const actions = {
   cancel: { label: "إلغاء الحملة نهائيًا", reason: "سبب الإلغاء" },
 };
 
-export function CampaignSettings({ value, onChange, save, continueNext, published, paused, cancelled, changeIssuance }: {
+export function CampaignSettings({ value, onChange, save, continueNext, published, paused, cancelled, ended, changeIssuance }: {
   value: Settings; onChange: (next: Settings) => void; save: () => void; continueNext: () => void; published: boolean;
-  paused: boolean; cancelled: boolean; changeIssuance: (action: IssuanceAction, reason: string) => Promise<boolean>;
+  paused: boolean; cancelled: boolean; ended: boolean; changeIssuance: (action: IssuanceAction, reason: string) => Promise<boolean>;
 }) {
   const [limited, setLimited] = useState(value.endsAt !== null);
   const [standard, setStandard] = useState(showUnits(value.standardMinimumFils, 3));
@@ -32,7 +32,8 @@ export function CampaignSettings({ value, onChange, save, continueNext, publishe
 
   return (
     <div className="campaign-grid">
-      <form className="panel settings-form" onSubmit={event => { event.preventDefault(); save(); }}>
+      <form onSubmit={event => { event.preventDefault(); save(); }}>
+        <fieldset disabled={cancelled || ended} className="panel settings-form">
         <div className="section-heading"><Settings2 size={20} aria-hidden="true" /><h2>إعدادات الحملة</h2></div>
         <label>اسم الحملة
           <input className="field" value={value.name} onChange={event => update({ name: event.target.value })}
@@ -106,17 +107,29 @@ export function CampaignSettings({ value, onChange, save, continueNext, publishe
               onChange={event => update({ criticalPercent: Number(event.target.value) })} />
           </label>
         </div>
-        <label className="check"><input type="checkbox" checked={value.releaseUnrevealedStock}
+        <fieldset className="schedule">
+          <legend>التجديد التلقائي لكل فئة</legend>
+          <label className="check"><input type="checkbox" checked={value.renewalEnabled}
+            onChange={event => update({ renewalEnabled: event.target.checked })} /> تفعيل التجديد عند نفاد مخزون الفئة</label>
+          <label>الحد الأقصى لمرات التجديد
+            <input className="field numeric" type="number" min={0} max={2147483647} step={1}
+              placeholder="بلا حد" value={value.renewalLimit ?? ""}
+              onChange={event => update({ renewalLimit: event.target.value === "" ? null : event.target.valueAsNumber })} />
+          </label>
+          <p className="panel-note">اتركه فارغًا للتجديد بلا حد. الصفر يوقف التجديد. العدد لا يشمل الدورة الأصلية.</p>
+        </fieldset>
+        <label className="check"><input type="checkbox" checked={value.releaseUnrevealedStock} disabled={published}
           onChange={event => update({ releaseUnrevealedStock: event.target.checked })} /> إعادة الجوائز غير المكشوفة إلى المخزون عند انتهاء البطاقة</label>
-        {!cancelled && <div className="button-row">
+        {!cancelled && !ended && <div className="button-row">
           <button type="button" className="button button-quiet" onClick={save}>حفظ الإعدادات</button>
           {!published && <button type="button" className="button button-primary" onClick={continueNext}>حفظ ومتابعة</button>}
         </div>}
+        </fieldset>
       </form>
       {published && <section className="panel">
         <div className="section-heading"><h2>إصدار البطاقات</h2></div>
-        <p className="notice">{cancelled ? "الحملة ملغاة نهائيًا" : paused ? "الإصدار موقوف مؤقتًا" : "الإصدار حسب الجدول"}</p>
-        {!cancelled && !pendingAction && <div className="button-row">
+        <p className="notice">{cancelled ? "الحملة ملغاة نهائيًا" : ended ? "انتهت الحملة" : paused ? "الإصدار موقوف مؤقتًا" : "الإصدار حسب الجدول"}</p>
+        {!cancelled && !ended && !pendingAction && <div className="button-row">
           <button type="button" className="button button-outline" onClick={() => setPendingAction(paused ? "resume" : "pause")}>
             {actions[paused ? "resume" : "pause"].label}
           </button>
@@ -124,11 +137,11 @@ export function CampaignSettings({ value, onChange, save, continueNext, publishe
             {actions.cancel.label}
           </button>
         </div>}
-        {!cancelled && pendingAction && <form key={pendingAction} onSubmit={confirm} className="settings-form">
+        {!cancelled && !ended && pendingAction && <form key={pendingAction} onSubmit={confirm} className="settings-form">
           <h3>تأكيد {actions[pendingAction].label}</h3>
           {pendingAction !== "resume" && <p className="panel-note">
             {pendingAction === "cancel" ? "يتوقف الإصدار نهائيًا. " : "يتوقف الإصدار حتى تستأنفه. "}
-            تبقى البطاقات الصادرة والاستحقاقات المسجلة صالحة وفق شروطها.
+            تبقى البطاقات الصادرة صالحة وفق شروطها، وتبقى سجلات الاستحقاقات التاريخية محفوظة.
           </p>}
           <label>{actions[pendingAction].reason}<input className="field" name="reason" required maxLength={300} /></label>
           <div className="button-row">

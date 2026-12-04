@@ -227,7 +227,7 @@ label > .field { display: block; margin-top: .3rem; }
 .count-field { display: flex; gap: .6rem; align-items: center; justify-content: space-between; }
 .count-field .field { max-width: 8rem; }
 .allocation-list { display: grid; gap: .55rem; margin-block-start: .6rem; }
-.allocation-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(3.7rem, .36fr) minmax(3.7rem, .36fr) auto; gap: .35rem; align-items: end; }
+.allocation-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(3.7rem, .36fr) auto; gap: .35rem; align-items: end; }
 .allocation-row .field { padding-inline: .35rem; }
 .allocation-row .icon-button { min-width: 2.35rem; }
 .publish-confirm { padding: .8rem; background: #fbf1f4; border: 1px solid var(--line); border-radius: .75rem; margin-top: .75rem; }
@@ -308,7 +308,7 @@ label > .field { display: block; margin-top: .3rem; }
   .campaign-tabs svg { display: none; }
   .stock-line { flex-wrap: wrap; }
   .metric { padding: .55rem; gap: .3rem; }
-  .allocation-row { grid-template-columns: minmax(0, 1fr) minmax(3.3rem, .35fr) minmax(3.3rem, .35fr) auto; }
+  .allocation-row { grid-template-columns: minmax(0, 1fr) minmax(3.3rem, .35fr) auto; }
   .date-fields { flex-wrap: wrap; }
 }
 

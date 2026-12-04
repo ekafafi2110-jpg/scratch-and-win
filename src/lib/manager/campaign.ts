@@ -30,6 +30,8 @@ export type Settings = {
   warningPercent: number;
   criticalPercent: number;
   releaseUnrevealedStock: boolean;
+  renewalEnabled: boolean;
+  renewalLimit: number | null;
 };
 export type CampaignDraft = {
   settings: Settings;
@@ -51,11 +53,15 @@ export function currentCampaign(campaigns: Campaign[], now = Date.now()) {
     && (!campaign.ends_at || Date.parse(campaign.ends_at) > now));
 }
 
+export function campaignHasEnded(campaign: Campaign, now = Date.now()) {
+  return campaign.ends_at !== null && Date.parse(campaign.ends_at) <= now;
+}
+
 export function campaignStatus(campaign: Campaign, now = Date.now()) {
   if (campaign.cancelled_at) return "ملغاة";
   if (campaign.issuance_paused) return "موقوفة مؤقتًا";
   if (campaign.starts_at && Date.parse(campaign.starts_at) > now) return "مجدولة";
-  if (campaign.ends_at && Date.parse(campaign.ends_at) <= now) return "منتهية";
+  if (campaignHasEnded(campaign, now)) return "منتهية";
   return "فعالة";
 }
 
@@ -64,13 +70,15 @@ export type CampaignWorkspace = {
   version: number;
   revision: string | null;
   imageUrls: Record<string, string>;
+  policyId: number | null;
+  legacyReserveDraft: boolean;
 };
 
 export const newDraft: CampaignDraft = {
   settings: {
     name: "اكشط واربح", startsAt: null, endsAt: null, standardMinimumFils: 5000,
     premiumMinimumFils: 10000, scratchSeconds: 86400, warningPercent: 20, criticalPercent: 10,
-    releaseUnrevealedStock: true,
+    releaseUnrevealedStock: true, renewalEnabled: false, renewalLimit: null,
   },
   prizes: [], counts: { standard: 0, premium: 0 }, allocations: [],
 };
@@ -98,7 +106,7 @@ function localDateTime(value: unknown): value is string | null {
   return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 16) === value;
 }
 
-function parseSettings(value: unknown): Settings | null {
+export function parseSettings(value: unknown): Settings | null {
   const v = object(value);
   const name = textValue(v?.name, 100);
   if (!v || !name || !localDateTime(v.startsAt) || !localDateTime(v.endsAt)
@@ -107,11 +115,14 @@ function parseSettings(value: unknown): Settings | null {
     || !integer(v.premiumMinimumFils, v.standardMinimumFils + 1, maxFils)
     || !integer(v.scratchSeconds, 1, maxFils)
     || !integer(v.warningPercent, 1, 100) || !integer(v.criticalPercent, 1, v.warningPercent)
-    || typeof v.releaseUnrevealedStock !== "boolean") return null;
+    || typeof v.releaseUnrevealedStock !== "boolean"
+    || (v.renewalEnabled !== undefined && typeof v.renewalEnabled !== "boolean")
+    || (v.renewalLimit != null && !integer(v.renewalLimit, 0, maxFils))) return null;
   const { startsAt, endsAt, standardMinimumFils, premiumMinimumFils, scratchSeconds,
     warningPercent, criticalPercent, releaseUnrevealedStock } = v;
   return { name, startsAt, endsAt, standardMinimumFils, premiumMinimumFils,
-    scratchSeconds, warningPercent, criticalPercent, releaseUnrevealedStock };
+    scratchSeconds, warningPercent, criticalPercent, releaseUnrevealedStock,
+    renewalEnabled: v.renewalEnabled === true, renewalLimit: v.renewalLimit ?? null };
 }
 
 function parsePrize(value: unknown): Prize | null {
@@ -175,7 +186,7 @@ export function allocationTotal(draft: CampaignDraft, tier: Tier) {
 
 export function canPublish(draft: CampaignDraft) {
   return draft.allocations.length > 0
-    && draft.allocations.every(row => row.quantity + row.reserveQuantity > 0)
-    && draft.allocations.reduce((sum, row) => sum + row.quantity + row.reserveQuantity, 0) <= maxSlots
+    && draft.allocations.every(row => row.quantity > 0 && row.reserveQuantity === 0)
+    && draft.allocations.reduce((sum, row) => sum + row.quantity, 0) <= maxSlots
     && tiers.every(tier => allocationTotal(draft, tier) === draft.counts[tier]);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { campaignStatus, canPublish, currentCampaign, newDraft, parseDraft, type Campaign, type CampaignDraft, type Prize } from "./campaign";
+import { campaignStatus, canPublish, currentCampaign, newDraft, parseDraft, parseSettings, type Campaign, type CampaignDraft, type Prize } from "./campaign";
 import { campaignPeriod, decimalUnits, displayDate, displayPercent, localToday, money, parseHours, showHours } from "./presentation";
 import { ledgerFilters } from "./report";
 
@@ -19,16 +19,31 @@ describe("manager campaign draft", () => {
     prizes: [voucher],
     counts: { standard: 2, premium: 1 },
     allocations: [
-      { tier: "standard", prizeId: voucher.id, quantity: 2, reserveQuantity: 1 },
+      { tier: "standard", prizeId: voucher.id, quantity: 2, reserveQuantity: 0 },
       { tier: "premium", prizeId: voucher.id, quantity: 1, reserveQuantity: 0 },
     ],
   };
 
-  it("accepts one prize in both tiers and excludes sealed reserve from the advertised counts", () => {
+  it("accepts one prize in both tiers and refuses to publish legacy reserve", () => {
     expect(parseDraft(draft)).toEqual(draft);
     expect(canPublish(draft)).toBe(true);
+    const legacy = { ...draft, allocations: draft.allocations.map(row => ({ ...row, reserveQuantity: 1 })) };
+    expect(parseDraft(legacy)).toEqual(legacy);
+    expect(canPublish(legacy)).toBe(false);
     expect(canPublish({ ...draft, counts: { standard: 3, premium: 1 } })).toBe(false);
     expect(canPublish({ ...draft, counts: { standard: 2, premium: 0 } })).toBe(false);
+  });
+
+  it("preserves null and zero renewal limits and safely defaults old drafts", () => {
+    const legacy = { ...newDraft.settings, renewalEnabled: undefined, renewalLimit: undefined };
+    expect(parseSettings(legacy)).toMatchObject({ renewalEnabled: false, renewalLimit: null });
+    for (const limit of [null, 0, 1, 3]) {
+      expect(parseSettings({ ...legacy, renewalEnabled: true, renewalLimit: limit })?.renewalLimit).toBe(limit);
+    }
+    for (const invalid of [-1, 1.5, "3", 2_147_483_648]) {
+      expect(parseSettings({ ...legacy, renewalLimit: invalid })).toBeNull();
+    }
+    expect(parseSettings({ ...legacy, renewalEnabled: "true" })).toBeNull();
   });
 
   it("rejects missing definitions, duplicate allocations and overlapping thresholds", () => {

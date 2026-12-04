@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Gift, Layers, Settings2 } from "lucide-react";
-import { canPublish, parseDraft, type Campaign, type CampaignDraft, type CampaignWorkspace, type Prize } from "@/lib/manager/campaign";
+import { canPublish, parseDraft, parseSettings, type Campaign, type CampaignDraft, type CampaignWorkspace, type Prize } from "@/lib/manager/campaign";
 import { CampaignSettings } from "./campaign-settings";
 import { Distribution } from "./distribution";
 import { PrizeEditor } from "./prize-editor";
@@ -20,14 +20,16 @@ export type IssuanceAction = "pause" | "resume" | "cancel";
 export type EditorTab = typeof tabs[number]["id"];
 const endpoint = "/api/manager/campaigns";
 
-export function CampaignEditor({ campaign, workspace, initialTab }: {
-  campaign: Campaign | null; workspace: CampaignWorkspace; initialTab: EditorTab;
+export function CampaignEditor({ campaign, workspace, initialTab, ended }: {
+  campaign: Campaign | null; workspace: CampaignWorkspace; initialTab: EditorTab; ended: boolean;
 }) {
   const router = useRouter();
   const selection = useSearchParams().get("campaign");
-  const [tab, setTab] = useState(initialTab);
+  const published = workspace.version > 0;
+  const [tab, setTab] = useState(published && initialTab === "prizes" ? "settings" : initialTab);
   const [draft, setDraft] = useState(workspace.content);
   const [revision, setRevision] = useState(workspace.revision);
+  const [policyId, setPolicyId] = useState(workspace.policyId);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -81,6 +83,19 @@ export function CampaignEditor({ campaign, workspace, initialTab }: {
     });
   }
 
+  function saveSettings() {
+    if (!published) return saveDraft();
+    return run(async () => {
+      if (!parseSettings(draft.settings)) throw new Error("تحقق من حدود الأهلية وإعدادات التجديد.");
+      const updated = await sendManager<{ policyId: number }>(endpoint, {
+        action: "settings", campaignId, policyId, settings: draft.settings,
+      });
+      setPolicyId(updated.policyId);
+      setNotice("حُفظت الإعدادات للإصدارات المقبلة.");
+      router.refresh();
+    });
+  }
+
   function publish() {
     return run(async () => {
       if (!canPublish(draft)) throw new Error("راجع كميات توزيع الجوائز قبل النشر.");
@@ -88,7 +103,7 @@ export function CampaignEditor({ campaign, workspace, initialTab }: {
       const result = await sendManager<{ campaign_id: string; version: number }>(endpoint, {
         action: "publish", campaignId, revision: saved,
       });
-      setNotice(`تم إطلاق الحملة ونشر الدفعة ${result.version}.`);
+      setNotice("تم إطلاق الحملة.");
       const destination = campaignId ? `/manager/campaigns?campaign=${result.campaign_id}` : "/manager/campaigns?created=1";
       router.replace(destination);
       router.refresh();
@@ -130,22 +145,23 @@ export function CampaignEditor({ campaign, workspace, initialTab }: {
   return (
     <div aria-busy={busy}>
       <nav className="segmented campaign-tabs" aria-label="خطوات الحملة">
-        {tabs.map(({ id, label, icon: Icon }) =>
+        {tabs.filter(item => !published || item.id !== "prizes").map(({ id, label, icon: Icon }) =>
           <button type="button" key={id} disabled={busy} aria-pressed={tab === id} onClick={() => setTab(id)}>
             <Icon size={19} aria-hidden="true" /> {label}
           </button>)}
       </nav>
       {error && <p className="notice notice-error" role="alert">{error}</p>}
       {notice && <p className="notice notice-success" role="status">{notice}</p>}
-      <fieldset disabled={busy || cancelled} className="editor-fields">
+      {workspace.legacyReserveDraft && <p className="notice">تحتوي المسودة السابقة على احتياطي. راجع الكميات العادية قبل إطلاق الحملة.</p>}
+      <fieldset disabled={busy} className="editor-fields">
         <legend className="sr-only">إعدادات الحملة</legend>
         {tab === "prizes" && <PrizeEditor prizes={draft.prizes} previews={previews} savePrize={savePrize}
           continueNext={continueFromPrizes} />}
         {tab === "distribution" && <Distribution draft={draft} onChange={setDraft} save={saveDraft} publish={publish}
-          version={workspace.version} />}
+          published={published} />}
         {tab === "settings" && <CampaignSettings value={draft.settings}
-          onChange={settings => setDraft({ ...draft, settings })} save={saveDraft} continueNext={continueFromSettings}
-          published={campaign !== null} paused={paused} cancelled={cancelled} changeIssuance={changeIssuance} />}
+          onChange={settings => setDraft({ ...draft, settings })} save={saveSettings} continueNext={continueFromSettings}
+          published={published} paused={paused} cancelled={cancelled} ended={ended} changeIssuance={changeIssuance} />}
       </fieldset>
     </div>
   );

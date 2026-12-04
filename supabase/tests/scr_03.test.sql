@@ -45,14 +45,14 @@ insert into campaigns (id, name, starts_at, ends_at, issuance_paused) values
   (pg_temp.id(40), 'Closed campaign', now() - interval '2 hours', now() - interval '1 hour', false);
 
 select lives_ok($$select scr03_publish_version(pg_temp.id(1), pg_temp.id(5), pg_temp.id(10), null, null, null,
-  '[{"tier":"standard","kind":"voucher","name":"Voucher","value_fils":1000,"quantity":2,"reserve_quantity":1},
+  '[{"tier":"standard","kind":"voucher","name":"Voucher","value_fils":1000,"quantity":2},
     {"tier":"premium","kind":"percentage_discount","name":"50 percent","discount_basis_points":5000,"quantity":1}]'::jsonb)$$,
   'Manager publishes rules and funded inventory together');
 select is((select count(*) from prize_slots s join prize_definitions d on d.id = s.prize_definition_id
-  join campaign_versions v on v.id = d.campaign_version_id where v.campaign_id = pg_temp.id(10)), 4::bigint, 'Published quantities create one slot per funded prize');
+  join campaign_versions v on v.id = d.campaign_version_id where v.campaign_id = pg_temp.id(10)), 3::bigint, 'Published quantities create one slot per funded prize');
 select throws_ok($$select scr03_publish_version(pg_temp.id(2), pg_temp.id(6), pg_temp.id(10), null, null, null, '[]')$$,
   '42501', null, 'Issue permission cannot publish a campaign');
-select throws_ok($$select scr03_publish_version(pg_temp.id(1), pg_temp.id(5), pg_temp.id(10), null, null, null,
+select throws_ok($$select scr03_publish_version(pg_temp.id(1), pg_temp.id(5), null, 'Invalid publish', now() + interval '3 days', now() + interval '4 days',
   '[{"tier":"standard","kind":"free_item","name":"Valid","quantity":2},
     {"tier":"standard","kind":"free_item","name":"Invalid quantity","quantity":0}]')$$,
   '22023', null, 'Publishing an invalid funded definition fails as a unit');
@@ -65,7 +65,7 @@ values (pg_temp.id(21), pg_temp.id(20), 1, 86400),
        (pg_temp.id(41), pg_temp.id(40), 1, 86400);
 insert into prize_definitions (id, campaign_version_id, tier, kind, name, cost_fils)
 values (pg_temp.id(22), pg_temp.id(21), 'standard', 'free_item', 'Gift', 235);
-insert into prize_slots (prize_definition_id, ordinal) values (pg_temp.id(22), 1), (pg_temp.id(22), 2);
+insert into prize_slots (prize_definition_id, ordinal) values (pg_temp.id(22), 1), (pg_temp.id(22), 2), (pg_temp.id(22), 3);
 
 select is(pg_temp.issue('too-small', 4999)->>'status', 'ineligible', '4.999 JOD does not earn a card');
 select is((select count(*) from invoices where receipt_key = 'TOO-SMALL'), 0::bigint, 'No entitlement is recorded below minimum');
@@ -97,24 +97,12 @@ select is(pg_temp.issue('POS-A', 5000, pg_temp.id(20))->>'status', 'duplicate_in
 select is(pg_temp.issue('POS-A', 5000, browser => pg_temp.browser('c'))->>'status', 'duplicate_invoice',
   'Another browser cannot recover the QR from a receipt number');
 
-insert into outcomes values ('incident', pg_temp.issue('pos-d', 5000));
-select is((select data->>'status' from outcomes where name = 'incident'), 'stock_exhausted', 'Reserve stays sealed and exhaustion records an entitlement');
-select is(pg_temp.issue('POS-D', 5000), (select data from outcomes where name = 'incident'), 'Exhausted retry returns the original incident');
-select is((select count(*) from entitlement_incidents e join invoices i on i.id = e.invoice_id
-  where i.campaign_id = pg_temp.id(10)), 1::bigint, 'One pending incident is stored per invoice');
+select is(pg_temp.issue('pos-d', 5000)->>'status', 'stock_exhausted', 'Exhausted stock stops the tier');
+select is(pg_temp.issue('POS-D', 5000)->>'status', 'stock_exhausted', 'A refused receipt has no saved entitlement');
+select is((select count(*) from invoices where receipt_key = 'POS-D'), 0::bigint, 'An exhaustion refusal does not record an invoice');
 select is((select count(*) from alerts where tier = 'standard' and kind in ('stock_warning','stock_critical','stock_exhausted')
   and campaign_version_id = (select id from campaign_versions where campaign_id = pg_temp.id(10))
   and resolved_at is null), 3::bigint, 'Stock crossings and exhaustion each raise a single alert');
-select is(scr03_release_reserve(pg_temp.id(1), pg_temp.id(5),
-  (select id from campaign_versions where campaign_id = pg_temp.id(10)), 'standard', 'Approved reserve')->>'released',
-  '1', 'Manager explicitly releases prefunded reserve');
-select is(scr03_settle_incident(pg_temp.id(1), pg_temp.id(5),
-  (select (data->>'incident_id')::uuid from outcomes where name = 'incident'))->>'status',
-  'issued', 'Manager settles the original invoice with an approved prize of the same tier');
-select ok((select resolved_at is not null and resolved_by = pg_temp.id(1) from entitlement_incidents
-  where id = (select (data->>'incident_id')::uuid from outcomes where name = 'incident')),
-  'Settlement closes the incident in the same transaction');
-select is(pg_temp.issue('POS-D', 5000)->>'status', 'issued', 'The original issuer can reprint the settled card');
 
 select is(pg_temp.customer((select data->>'open_token' from outcomes where name = 'standard'), 6000,
   pg_temp.browser('a'))->>'status', 'issuer_browser', 'Logged-out issuing browser is blocked from revealing');
@@ -265,45 +253,32 @@ select ok(exists (select 1 from cron.job
   where jobname = 'scr03-expire-cards' and active and schedule = '* * * * *'),
   'Expiry is scheduled once per minute in the local database');
 
--- The manager can record a verified outage entitlement after the campaign has ended.
-insert into campaigns (id, name, starts_at, ends_at)
-values (pg_temp.id(70), 'Prior outage', now() - interval '2 days', now() - interval '1 day');
-insert into campaign_versions (id, campaign_id, version, scratch_valid_for_seconds, created_at)
-values (pg_temp.id(71), pg_temp.id(70), 1, 86400, now() - interval '3 days');
-insert into prize_definitions (id, campaign_version_id, tier, kind, name)
-values (pg_temp.id(72), pg_temp.id(71), 'standard', 'free_item', 'Prior award');
-insert into prize_slots (prize_definition_id, ordinal) values (pg_temp.id(72), 1);
-select throws_ok($$select scr03_issue(pg_temp.id(2), pg_temp.id(6), pg_temp.id(70), 'not-manager', 5000,
-  pg_temp.browser('a'), now() - interval '36 hours')$$, '42501', null, 'Only a manager may record an outage claim');
-select is(scr03_issue(pg_temp.id(1), pg_temp.id(5), pg_temp.id(70), 'outage-outside', 5000,
-  pg_temp.browser('a'), now() - interval '12 hours')->>'status', 'campaign_unavailable',
-  'Outage claims outside the original campaign schedule are rejected');
-insert into outcomes values ('outage', scr03_issue(pg_temp.id(1), pg_temp.id(5), pg_temp.id(70), 'outage', 5000,
-  pg_temp.browser('a'), now() - interval '36 hours'));
-select is((select data->>'status' from outcomes where name = 'outage'), 'service_unavailable',
-  'Verified outage claim is recorded even after the campaign ended');
-select is(scr03_settle_incident(pg_temp.id(1), pg_temp.id(5),
-  (select (data->>'incident_id')::uuid from outcomes where name = 'outage'))->>'status',
-  'issued', 'Manager can settle an earlier outage from the original funded tier');
+-- Outage claims are retired. Old records are covered by the upgrade fixture.
+select throws_ok($$select scr03_issue(pg_temp.id(2), pg_temp.id(6), pg_temp.id(20), 'not-manager', 5000,
+  pg_temp.browser('a'), now() - interval '36 hours')$$, '42501', null, 'Issue permission cannot record an outage claim');
+select throws_ok($$select scr03_issue(pg_temp.id(1), pg_temp.id(5), pg_temp.id(20), 'outage', 5000,
+  pg_temp.browser('a'), now() - interval '36 hours')$$, '55000', null, 'New outage entitlements are retired');
 
--- Short scratch windows exercise the same elapsed-time logic used by the scheduled sweep.
-select lives_ok($$select scr03_publish_version(pg_temp.id(1), pg_temp.id(5), pg_temp.id(20), null, null, null,
+-- Use a dedicated one-slot tier for elapsed-time tests without publishing a manual batch.
+select scr03_pause_campaign(pg_temp.id(1), pg_temp.id(5), pg_temp.id(20), true, 'Test a separate schedule');
+insert into campaigns (id, name, starts_at) values (pg_temp.id(80), 'Expiry tests', now() - interval '1 hour');
+select lives_ok($$select scr03_publish_version(pg_temp.id(1), pg_temp.id(5), pg_temp.id(80), null, null, null,
   '[{"tier":"standard","kind":"free_item","name":"Gift","quantity":1}]',
-  '{"scratch_valid_for_seconds":1}')$$, 'Manager can publish a future-use scratch duration');
-insert into outcomes values ('short', pg_temp.issue('short', 5000, pg_temp.id(20)));
+  '{"scratch_valid_for_seconds":1}')$$, 'A new campaign can set its own scratch duration');
+insert into outcomes values ('short', pg_temp.issue('short', 5000, pg_temp.id(80)));
 select pg_sleep(1.05);
 select is(pg_temp.customer((select data->>'open_token' from outcomes where name = 'short'), 6000)->>'status',
   'expired', 'Inline customer operation enforces scratch expiry before Cron');
 select ok((select status = 'expired' and slot_released_at is not null from cards
   where id = (select (data->>'card_id')::uuid from outcomes where name = 'short')), 'Unrevealed expired slot returns once');
-insert into outcomes values ('scheduled', pg_temp.issue('scheduled', 5000, pg_temp.id(20)));
+insert into outcomes values ('scheduled', pg_temp.issue('scheduled', 5000, pg_temp.id(80)));
 select pg_sleep(1.05);
 select cmp_ok(private.scr03_sweep(), '>=', 1, 'Scheduled worker expires due cards');
 select is(private.scr03_sweep(), 0, 'Repeated sweep is idempotent');
-select is(pg_temp.issue('after-expiry', 5000, pg_temp.id(20))->>'status', 'issued', 'Expired unclaimed slot can fund another card');
+select is(pg_temp.issue('after-expiry', 5000, pg_temp.id(80))->>'status', 'issued', 'Expired unclaimed slot can fund another card');
 
 select pg_sleep(1.05);
-select is(pg_temp.issue('inline-expiry', 5000, pg_temp.id(20))->>'status', 'issued',
+select is(pg_temp.issue('inline-expiry', 5000, pg_temp.id(80))->>'status', 'issued',
   'Issuance can draw a due unrevealed slot without waiting for the worker');
 
 

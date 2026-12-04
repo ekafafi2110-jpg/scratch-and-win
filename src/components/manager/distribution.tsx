@@ -6,9 +6,9 @@ import { allocationTotal, canPublish, maxSlots, tierNames, tiers, type CampaignD
 
 type Allocation = CampaignDraft["allocations"][number];
 
-export function Distribution({ draft, onChange, save, publish, version }: {
+export function Distribution({ draft, onChange, save, publish, published }: {
   draft: CampaignDraft; onChange: (next: CampaignDraft) => void;
-  save: () => void; publish: () => void; version: number;
+  save: () => void; publish: () => void; published: boolean;
 }) {
   const [tier, setTier] = useState<Tier>("standard");
   const [confirm, setConfirm] = useState(false);
@@ -35,6 +35,13 @@ export function Distribution({ draft, onChange, save, publish, version }: {
           </button>;
         })}
       </div>
+      {published ? (
+        <ul className="prize-list" aria-label="توزيع الدورة">
+          {rows.map(row => <li key={row.prizeId}><span>{draft.prizes.find(prize => prize.id === row.prizeId)?.name}</span>
+            <strong>{row.quantity}</strong></li>)}
+          {rows.length === 0 && <li>لا توجد جوائز مموّلة لهذه الفئة.</li>}
+        </ul>
+      ) : <>
       <label className="count-field">عدد الكوبونات للفئة
         <input className="field numeric" type="number" min={0} max={maxSlots} value={draft.counts[tier]} onChange={event =>
           onChange({ ...draft, counts: { ...draft.counts, [tier]: Number(event.target.value) } })} />
@@ -51,8 +58,6 @@ export function Distribution({ draft, onChange, save, publish, version }: {
             </label>
             <label>الكمية <input className="field numeric" type="number" min={0} max={maxSlots} value={row.quantity}
               onChange={event => amend(row, { quantity: Number(event.target.value) })} /></label>
-            <label>الاحتياطي <input className="field numeric" type="number" min={0} max={maxSlots} value={row.reserveQuantity}
-              onChange={event => amend(row, { reserveQuantity: Number(event.target.value) })} /></label>
             <button type="button" className="icon-button" aria-label={`حذف صف الجائزة ${index + 1}`} onClick={() =>
               onChange({ ...draft, allocations: draft.allocations.filter(item => item !== row) })}>
               <Trash2 size={17} aria-hidden="true" />
@@ -70,22 +75,21 @@ export function Distribution({ draft, onChange, save, publish, version }: {
         <span>إجمالي الجوائز <b dir="ltr">{total} / {draft.counts[tier]}</b>
           {!matches && " · الكمية غير مطابقة لعدد الكوبونات"}</span>
       </p>
-      <p className="panel-note">الاحتياطي منفصل عن عدد الكوبونات المتاحة للإصدار.</p>
       {!ready && draft.allocations.length > 0 && <p className="panel-note">
-        يتطلب النشر تطابق كميات الفئتين وكمية ممولة لكل جائزة. الحد الأقصى 100 ألف جائزة للدفعة.
+        يتطلب النشر تطابق كميات الفئتين وكمية ممولة لكل جائزة. الحد الأقصى 100 ألف جائزة للدورة الأصلية.
       </p>}
       <div className="button-row">
         <button type="button" className="button button-quiet" onClick={save}>حفظ توزيع المسودة</button>
         <button type="button" className="button button-primary" disabled={!ready} onClick={() => setConfirm(true)}>إطلاق الحملة</button>
       </div>
-      {confirm && ready && <div className="publish-confirm" role="group" aria-label="تأكيد نشر الدفعة">
-        <p>{version > 0 ? "ستصبح هذه الدفعة مصدر المخزون للإصدارات الجديدة. تبقى البطاقات السابقة مرتبطة بدفعاتها."
-          : "سيبدأ الإصدار وفق جدول الحملة بعد نشر الدفعة."}</p>
+      {confirm && ready && <div className="publish-confirm" role="group" aria-label="تأكيد إطلاق الحملة">
+        <p>سيبدأ الإصدار وفق جدول الحملة والتوزيع المعتمد.</p>
         <div className="button-row">
           <button type="button" className="button button-primary" onClick={publish}>تأكيد إطلاق الحملة</button>
           <button type="button" className="button button-quiet" onClick={() => setConfirm(false)}>رجوع</button>
         </div>
       </div>}
+      </>}
     </section>
   );
 }
