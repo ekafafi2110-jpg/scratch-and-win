@@ -117,9 +117,10 @@ async function verifyAuth() {
   const managerId = await bootstrapManager(admin, "synthetic-manager", managerPassword);
   await assert.rejects(() => bootstrapManager(admin, "synthetic-manager-two", password()), /already exists/);
 
+  const managerVoucherPages = ["/manager/issue", "/manager/redeem"];
   const manager = browser();
   await manager.call("/login", 200, { pageTitle: "تسجيل الدخول" });
-  for (const path of ["/", "/manager", "/employee", "/change-password"]) {
+  for (const path of ["/", "/manager", ...managerVoucherPages, "/employee", "/change-password"]) {
     await manager.call(path, 307, { redirectTo: "/login" });
   }
   await manager.call("/api/staff", 401);
@@ -139,6 +140,8 @@ async function verifyAuth() {
     await manager.call(path, 307, { redirectTo: "/manager" });
   }
   await manager.call("/manager", 200, { pageTitle: "مساحة المدير" });
+  await manager.call("/manager/issue", 200, { pageTitle: "صافي مبلغ الفاتورة" });
+  await manager.call("/manager/redeem", 200, { pageTitle: "رقم الكوبون" });
 
   const employee = browser();
   const username = "synthetic-employee";
@@ -190,7 +193,7 @@ async function verifyAuth() {
   await signInEmployee(employee, newEmployee.temporaryPassword, 401);
   const ready = await signInEmployee(employee, permanentPassword);
   assert.ok(!ready.mustChangePassword && ready.canIssue && !ready.canRedeem);
-  for (const path of ["/", "/login", "/manager", "/change-password"]) {
+  for (const path of ["/", "/login", "/manager", ...managerVoucherPages, "/change-password"]) {
     await employee.call(path, 307, { redirectTo: "/employee" });
   }
   await employee.call("/employee", 200, { pageTitle: "مساحة الموظف" });
