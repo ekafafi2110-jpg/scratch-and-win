@@ -33,7 +33,7 @@ create function pg_temp.reporting_snapshot() returns jsonb language sql as $$
 $$;
 create temporary table before_reporting as select pg_temp.reporting_snapshot() as data;
 
-\ir ../../supabase/migrations/20261204160000_scr_05c_reporting.sql
+\ir ../../supabase/migrations/20261204182914_scr_05c_reporting.sql
 
 do $$
 begin
