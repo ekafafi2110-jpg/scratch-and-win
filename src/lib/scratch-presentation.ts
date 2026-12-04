@@ -46,11 +46,14 @@ export function prizeValue(prize: PrizeDetails) {
 }
 
 const labels: Record<string, string> = {
+  invalid_purchase_date: "أدخل تاريخ الشراء الصحيح كما يظهر في الفاتورة.",
+  ambiguous_purchase_campaign: "كانت أكثر من حملة نشطة في تاريخ الشراء. تعذّر تحديد الحملة لهذه الفاتورة.",
+  ambiguous_purchase_rules: "تغيّرت قواعد الحملة خلال تاريخ الشراء. تعذّر تحديد الأهلية لهذه الفاتورة.",
   invalid_purchase_time: "أدخل تاريخ ووقت الشراء الصحيحين بتوقيت عمّان.",
-  purchase_in_future: "وقت الشراء في المستقبل.",
+  purchase_in_future: "تاريخ الشراء في المستقبل.",
   purchase_too_old: "انقضت مهلة إصدار البطاقة (7 أيام من الشراء).",
-  history_unavailable: "تعذّر إثبات أن الحملة كانت متاحة وقت الشراء. لم تُصدر بطاقة.",
-  historical_stock_stopped: "كان إصدار هذه الفئة متوقفًا عند وقت الشراء بسبب نفاد المخزون.",
+  history_unavailable: "تعذّر إثبات أن الحملة كانت متاحة تاريخ الشراء. لم تُصدر بطاقة.",
+  historical_stock_stopped: "كان إصدار هذه الفئة متوقفًا في تاريخ الشراء بسبب نفاد المخزون.",
   exceptional_disabled: "نفد المخزون العادي حاليًا، والإصدار الاستثنائي غير مسموح لهذه الحملة.",
   receipt_verification_required: "أكّد مطابقة البيانات مع الفاتورة الأصلية أو نقطة البيع.",
   previous_feature_unavailable: "إصدار الفواتير السابقة قيد التهيئة.",

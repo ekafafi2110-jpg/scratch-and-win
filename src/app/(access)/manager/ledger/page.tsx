@@ -93,6 +93,7 @@ function LedgerDetails({ row }: { row: LedgerRow }) {
     {row.original_status === "cancelled" && <><dt>حالة الإغلاق</dt><dd>ملغاة</dd></>}
     <dt>نوع الإصدار</dt><dd>{issueKindLabel(row.issue_kind)}</dd>
     {row.tier && <><dt>فئة البطاقة</dt><dd>{tierNames[row.tier]}</dd></>}
+    {row.purchased_on && <><dt>تاريخ الشراء (عمّان)</dt><dd><bdi>{displayDate(row.purchased_on)}</bdi></dd></>}
     {row.purchased_at && <><dt>وقت الشراء (عمّان)</dt><dd dir="ltr">{displayTime(row.purchased_at)}</dd></>}
     <dt>فاتورة الإصدار</dt><dd><bdi>{row.issue_receipt}</bdi> · {money(row.issue_amount_fils)}</dd>
     <dt>موظف الإصدار</dt><dd>{row.issuer}</dd>

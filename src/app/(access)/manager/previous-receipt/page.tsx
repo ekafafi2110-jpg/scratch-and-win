@@ -10,7 +10,7 @@ export default async function PreviousReceiptPage() {
   await pageManager();
   return (
     <>
-      <PageHeading title="إصدار عن فاتورة سابقة" description="للشراء خلال آخر 7 أيام وفق الفاتورة الأصلية." icon={History} />
+      <PageHeading title="إصدار عن فاتورة سابقة" description="أدخل تاريخ الفاتورة الأصلية. يُقبل تاريخ اليوم وحتى 7 أيام قبله بتوقيت عمّان." icon={History} />
       <div className="max-w-xl"><IssueWorkspace previous /></div>
     </>
   );
