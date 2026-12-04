@@ -61,7 +61,7 @@ begin
       else private.scr04_card_state(c, p_as_of) end as status,
       coalesce(case when p_mode = 'redemptions' then r.redeemed_at end, c.issued_at) as event_at,
       c.issued_at, case when e.id is not null then 'legacy_exceptional' else c.issue_kind end as issue_kind,
-      prize.tier, i.purchased_at, i.receipt_number as issue_receipt, i.net_amount_fils as issue_amount_fils,
+      prize.tier, i.purchased_at, i.purchased_on, i.receipt_number as issue_receipt, i.net_amount_fils as issue_amount_fils,
       coalesce(issuer.display_name, issuer.username) as issuer,
       r.redeemed_at, r.receipt_number as redeem_receipt, coalesce(redeemer.display_name, redeemer.username) as redeemer,
       r.applied_amount_fils, r.purchase_net_fils, r.eligible_amount_fils, campaign.name as campaign_name,

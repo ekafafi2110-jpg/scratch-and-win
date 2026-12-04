@@ -18,6 +18,10 @@ export async function verifyScratch({ admin, managerDb, actor, browser, signInMa
     return data;
   };
 
+  const dateIssuer = browser();
+  await signInManager(dateIssuer);
+  await verifyDateReport({ admin, managerDb, actor, publish, issuer: dateIssuer, employee, post, origin });
+
   const campaign = await publish("Synthetic QR journey", 1);
   const issuer = browser();
   await signInManager(issuer);
@@ -238,6 +242,54 @@ async function verifyPreviousReceipts({ issuer, employee, origin, post, publish,
   console.log("PASS: prior receipt API, concurrent last slot and normalized exceptional reprints, role checks, QR continuity, and unchanged inventory.");
 }
 
+
+async function verifyDateReport({ admin, managerDb, actor, publish, issuer, employee, post, origin }) {
+  const { campaign_id: campaign } = await publish("Synthetic date-only report", 1);
+  const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Amman", dateStyle: "short" }).format(new Date());
+  const dateInput = { receiptNumber: "REPORT-DATE-ORDINARY", netAmountFils: 5123, verifiedReceipt: true, purchaseDate: day };
+  const route = "/api/scratch/previous-issue";
+  await post(employee, route, dateInput, 403);
+  await post(issuer, route, dateInput, 428);
+  const first = await post(issuer, route, dateInput);
+  assert.equal(first.status, "issued");
+  assert.equal(new URL(first.open_url).origin, origin);
+  const noStock = { ...dateInput, receiptNumber: "REPORT-DATE-EXCEPTIONAL" };
+  assert.equal((await post(issuer, route, noStock)).status, "exceptional_disabled");
+  const enabled = await admin.rpc("scr05b_set_exceptional", { ...actor, p_campaign: campaign, p_enabled: true });
+  assert.ok(!enabled.error, enabled.error?.message);
+  const extra = await post(issuer, route, noStock);
+  assert.equal(extra.status, "issued");
+  assert.equal((await post(issuer, route, noStock)).open_url, extra.open_url);
+  assert.equal((await post(issuer, route, dateInput)).open_url, first.open_url);
+
+  const dayAfter = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const { data: ledger, error } = await managerDb.rpc("scr05c_ledger", {
+    p_campaign: campaign, p_mode: "issues", p_from: day, p_to: dayAfter, p_search: "REPORT-DATE", p_offset: 0, p_limit: 20,
+    p_card_status: "issued", p_issue_class: null,
+  });
+  assert.ok(!error, error?.message);
+  assert.equal(ledger.count, 2);
+  assert.equal(ledger.amountFils, 10246);
+  assert.deepEqual(ledger.rows.map(row => [row.purchased_on, row.purchased_at]), [[day, null], [day, null]]);
+  assert.deepEqual(ledger.rows.map(row => row.issue_kind).sort(), ["exceptional", "previous"]);
+  const query = new URLSearchParams({
+    campaign, q: noStock.receiptNumber, issue: "exceptional", period: "range", from: day, to: dayAfter, asOf: ledger.asOf,
+  });
+  await issuer.call(`/manager/ledger?${query}`, 200, { pageTitle: "تاريخ الشراء (عمّان)" });
+  const file = await issuer.call(`/api/manager/ledger/export?${query}`, 200, { xlsx: true });
+  const workbook = Object.entries(unzipSync(file)).filter(([name]) => name.endsWith(".xml"));
+  const sheet = strFromU8(workbook.find(([name]) => name === "xl/worksheets/sheet1.xml")[1]);
+  assert.doesNotMatch(sheet, /<c\b[^>]*\br="P2"[^>]*>[\s\S]*?<v>[^<]+<\/v>[^<]*<\/c>/);
+  assert.match(sheet, /<c\b[^>]*\br="R2"/);
+  const rendered = day.split("-").reverse().join("/");
+  assert.ok(workbook.some(([, value]) => strFromU8(value).includes(rendered)));
+
+  const paused = await admin.rpc("scr03_pause_campaign", {
+    ...actor, p_campaign: campaign, p_paused: true, p_reason: "Finish synthetic date-only report",
+  });
+  assert.ok(!paused.error, paused.error?.message);
+  console.log("PASS: date-only ordinary and exceptional QR recovery, ledger precision and date-only XLSX cells.");
+}
 
 async function verifyReporting({ managerDb, issuer, employee, campaign, purchaseLocal }) {
   const report = async (name, args) => {
