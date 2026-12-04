@@ -6,7 +6,7 @@ import { amountFils, scratchMessage, whatsappCardLink } from "@/lib/scratch-pres
 import { QrImage, QrMark } from "./visuals";
 import { scratchRequest } from "./request";
 
-type IssueResult = { status?: string; error?: string; qr_data_url?: string; open_url?: string };
+type IssueResult = { status?: string; error?: string; qr_data_url?: string; open_url?: string; historical?: boolean };
 
 export function IssueWorkspace() {
   const [number, setNumber] = useState("");
@@ -37,7 +37,7 @@ export function IssueWorkspace() {
         setCard({ qr: result.qr_data_url, openUrl: result.open_url });
       } else {
         setCard(undefined);
-        setNotice(scratchMessage(result.error ?? result.status ?? ""));
+        setNotice(scratchMessage(result.historical ? "historical_entitlement" : result.error ?? result.status ?? ""));
       }
     } catch {
       setNotice(scratchMessage(""));

@@ -103,7 +103,32 @@ export async function verifyScratch({ admin, managerDb, actor, browser, signInMa
   assert.ok(winner?.open_token);
   assert.deepEqual(competingIssues.map(({ status }) => status).sort(),
     ["duplicate_invoice", "issued", ...Array(5).fill("stock_exhausted")]);
-  assert.equal(new Set(competingIssues.filter(entry => entry.incident_id).map(entry => entry.incident_id)).size, 5);
+  assert.ok(competingIssues.every(entry => !("incident_id" in entry)));
+  const { data: recordedInvoices, error: blockedError } = await managerDb.from("invoices").select("id")
+    .eq("campaign_id", single);
+  assert.ok(!blockedError && recordedInvoices.length === 1);
+  const policy = await rpc("scr05a_settings", { ...actor, p_campaign: single });
+  await rpc("scr05a_settings", { ...actor, p_campaign: single, p_expected_policy: policy.policyId,
+    p_rules: { renewal_enabled: true, renewal_limit: 1 } });
+  const renewRace = await Promise.all(Array.from({ length: 5 }, (_, index) =>
+    issueRace(single, index % 2 ? " renewal-race " : "RENEWAL-RACE")));
+  assert.ok(renewRace.every(item => item.status === "issued" && item.card_id === renewRace[0].card_id));
+  const finalSlot = await Promise.all(Array.from({ length: 5 }, (_, index) => issueRace(single, `renewal-stop-${index}`)));
+  assert.ok(finalSlot.every(item => item.status === "stock_exhausted" && !("incident_id" in item)));
+  const inventory = await rpc("scr05a_inventory", { ...actor, p_campaign: single });
+  const silver = inventory.find(item => item.tier === "standard");
+  assert.equal(silver.renewals_done, 1);
+  assert.equal(silver.total_issued, 2);
+
+  const raised = await rpc("scr05a_settings", { ...actor, p_campaign: single });
+  await rpc("scr05a_settings", { ...actor, p_campaign: single, p_expected_policy: raised.policyId,
+    p_rules: { renewal_limit: 2 } });
+  const uniqueRace = await Promise.all(Array.from({ length: 5 }, (_, index) =>
+    issueRace(single, `distinct-renewal-${index}`)));
+  assert.equal(uniqueRace.filter(item => item.status === "issued").length, 1);
+  assert.equal(uniqueRace.filter(item => item.status === "stock_exhausted").length, 4);
+  const after = await rpc("scr05a_inventory", { ...actor, p_campaign: single });
+  assert.equal(after.find(item => item.tier === "standard").renewals_done, 2);
 
   await pause(single);
   const { campaign_id: other } = await publish("Synthetic subsequent campaign", 2);

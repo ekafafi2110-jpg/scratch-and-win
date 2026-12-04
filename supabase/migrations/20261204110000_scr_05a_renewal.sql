@@ -609,3 +609,45 @@ revoke all on function public.scr05a_settings(uuid, uuid, uuid, jsonb, bigint),
   public.scr05a_inventory(uuid, uuid, uuid) from public, anon, authenticated, service_role;
 grant execute on function public.scr05a_settings(uuid, uuid, uuid, jsonb, bigint),
   public.scr05a_inventory(uuid, uuid, uuid) to service_role;
+
+create or replace function public.scr04_campaign_seed(p_campaign uuid)
+returns jsonb language plpgsql stable security invoker set search_path = '' as $$
+declare
+  result jsonb;
+begin
+  if not private.is_manager() then raise insufficient_privilege; end if;
+  with latest as (
+    select * from public.campaign_versions where campaign_id = p_campaign order by version desc limit 1
+  ), prizes as (
+    select d.*, count(*) filter (where not s.is_reserve) as quantity,
+      count(*) filter (where s.is_reserve) as reserve_quantity
+    from latest v join public.prize_definitions d on d.campaign_version_id = v.id
+    join public.prize_slots s on s.prize_definition_id = d.id and s.cycle_no = 0 group by d.id
+  )
+  select jsonb_build_object(
+    'version', coalesce(v.version, 0),
+    'content', jsonb_build_object(
+      'settings', jsonb_build_object(
+        'name', c.name, 'startsAt', to_char(c.starts_at at time zone 'Asia/Amman', 'YYYY-MM-DD"T"HH24:MI'),
+        'endsAt', to_char(c.ends_at at time zone 'Asia/Amman', 'YYYY-MM-DD"T"HH24:MI'),
+        'standardMinimumFils', coalesce(v.standard_minimum_fils, 5000),
+        'premiumMinimumFils', coalesce(v.premium_minimum_fils, 10000),
+        'scratchSeconds', coalesce(v.scratch_valid_for_seconds, 86400),
+        'warningPercent', coalesce(v.stock_warning_percent, 20),
+        'criticalPercent', coalesce(v.stock_critical_percent, 10),
+        'releaseUnrevealedStock', coalesce(v.release_unrevealed_stock, true)
+      ),
+      'prizes', coalesce((select jsonb_agg(jsonb_build_object(
+        'id', id, 'name', name, 'kind', kind, 'valueFils', value_fils,
+        'discountBasisPoints', discount_basis_points, 'costFils', cost_fils, 'imagePath', image_path
+      ) order by name, id) from prizes), '[]'::jsonb),
+      'allocations', coalesce((select jsonb_agg(jsonb_build_object(
+        'prizeId', id, 'tier', tier, 'quantity', quantity, 'reserveQuantity', reserve_quantity
+      ) order by name, id) from prizes), '[]'::jsonb),
+      'counts', (select jsonb_build_object('standard', coalesce(sum(quantity) filter (where tier = 'standard'), 0),
+        'premium', coalesce(sum(quantity) filter (where tier = 'premium'), 0)) from prizes)
+    )
+  ) into result from public.campaigns c left join latest v on true where c.id = p_campaign;
+  return result;
+end;
+$$;

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CalendarClock, ChevronLeft, Plus, Settings2 } from "lucide-react";
 import { CampaignEditor, type EditorTab } from "@/components/manager/campaign-editor";
 import { PageHeading } from "@/components/manager/page-heading";
-import { campaignStatus } from "@/lib/manager/campaign";
+import { campaignHasEnded, campaignStatus } from "@/lib/manager/campaign";
 import { campaignPeriod } from "@/lib/manager/presentation";
 import { getCampaigns, getWorkspace, pageManager } from "@/lib/manager/server";
 
@@ -13,12 +13,12 @@ export default async function CampaignPage({
 }: {
   searchParams: Promise<{ campaign?: string; tab?: EditorTab; created?: string }>;
 }) {
-  const { client } = await pageManager();
+  const { client, access } = await pageManager();
   const campaigns = await getCampaigns(client);
   const { campaign: selected, tab, created } = await searchParams;
   const creating = selected === "new";
   const campaign = creating ? null : campaigns.find(item => item.id === selected) ?? null;
-  const workspace = campaign || creating ? await getWorkspace(client, campaign?.id ?? null) : null;
+  const workspace = campaign || creating ? await getWorkspace(client, access, campaign?.id ?? null) : null;
   const initialTab = tab === "distribution" || tab === "prizes" ? tab : "settings";
   return (
     <>
@@ -49,7 +49,8 @@ export default async function CampaignPage({
       </div>}
       {campaign && <p className="campaign-period">{campaignPeriod(campaign.starts_at, campaign.ends_at)}</p>}
       {workspace && <CampaignEditor key={`${campaign?.id ?? "new"}:${workspace.version}:${initialTab}`}
-        campaign={campaign} workspace={workspace} initialTab={initialTab} />}
+        campaign={campaign} workspace={workspace} initialTab={initialTab}
+        ended={Boolean(campaign && campaignHasEnded(campaign))} />}
     </>
   );
 }

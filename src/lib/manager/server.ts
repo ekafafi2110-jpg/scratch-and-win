@@ -6,8 +6,8 @@ import { notFound } from "next/navigation";
 import { actorArgs, pageCookies, requireManager, serviceClient } from "@/lib/auth/server";
 import { HttpProblem, problem } from "@/lib/auth/http";
 import { isAccountId } from "@/lib/auth/inputs";
-import { canPublish, newDraft, parseDraft, textValue, type Campaign, type CampaignDraft, type CampaignWorkspace,
-  type Tier } from "./campaign";
+import { canPublish, newDraft, parseDraft, parseSettings, textValue, type Campaign, type CampaignDraft, type CampaignWorkspace,
+  type Settings, type Tier } from "./campaign";
 import type { Ledger, ledgerFilters } from "./report";
 
 export const pageManager = cache(async () => {
@@ -24,7 +24,23 @@ type PurchaseStats = {
   issued: number; redeemed: number; unused: number; pending: number; closed: number;
   redemptionRate: number; activity: { day: string; issued: number }[];
 };
-type Stock = { tier: Tier; funded: number; available: number; sealed_reserve: number };
+type Stock = {
+  tier: Tier;
+  cycle_no: number;
+  quantity: number;
+  issued: number;
+  remaining: number;
+  older_available: number;
+  legacy_occupied: number;
+  renewals_done: number;
+  renewal_limit: number | null;
+  renewals_remaining: number | null;
+  total_issued: number;
+  renewal_enabled: boolean;
+  may_renew: boolean;
+  state: "available" | "renewable" | "stock_exhausted" | "unscheduled" | "scheduled" | "paused" | "ended" | "cancelled";
+};
+type ActiveSettings = Omit<Settings, "name" | "startsAt" | "endsAt"> & { policyId: number | null };
 type Alert = { tier: Tier; kind: "stock_warning" | "stock_critical" | "stock_exhausted" };
 
 export async function getCampaigns(client: ManagerClient) {
@@ -34,51 +50,49 @@ export async function getCampaigns(client: ManagerClient) {
   return data;
 }
 
-export async function getDashboard(client: ManagerClient, access: Awaited<ReturnType<typeof requireManager>>["access"], campaignId: string | null, versionId?: string) {
-  const [stats, versions] = await Promise.all([
+export async function getDashboard(client: ManagerClient, access: Awaited<ReturnType<typeof requireManager>>["access"], campaignId: string | null) {
+  const [stats, latest] = await Promise.all([
     client.rpc("scr04_dashboard").single<PurchaseStats>(),
     campaignId ? client.from("campaign_versions").select("id,version").eq("campaign_id", campaignId)
-      .order("version", { ascending: false }).returns<{ id: string; version: number }[]>() : Promise.resolve(null),
+      .order("version", { ascending: false }).limit(1).maybeSingle<{ id: string }>() : Promise.resolve(null),
   ]);
   if (stats.error) managerProblem(stats.error.code);
-  if (versions?.error) managerProblem(versions.error.code);
-  const batches = versions?.data ?? [];
-  const version = batches.find(item => item.id === versionId) ?? batches[0];
-  if (!version) return { stats: stats.data, stock: [], alerts: [], version: null, batches };
+  if (latest?.error) managerProblem(latest.error.code);
+  if (!latest?.data) return { stats: stats.data, stock: [], alerts: [] };
   const [stock, alerts] = await Promise.all([
-    serviceClient().rpc("scr03_inventory", { ...actorArgs(access), p_version: version.id }),
-    client.from("alerts").select("tier,kind").eq("campaign_version_id", version.id)
+    serviceClient().rpc("scr05a_inventory", { ...actorArgs(access), p_campaign: campaignId }),
+    client.from("alerts").select("tier,kind").eq("campaign_version_id", latest.data.id)
       .is("resolved_at", null).in("kind", ["stock_warning", "stock_critical", "stock_exhausted"]).returns<Alert[]>(),
   ]);
   if (stock.error || alerts.error) managerProblem(stock.error?.code ?? alerts.error?.code);
-  return { stats: stats.data, stock: Array.isArray(stock.data) ? stock.data as Stock[] : [], alerts: alerts.data ?? [], version, batches };
+  return { stats: stats.data, stock: Array.isArray(stock.data) ? stock.data as Stock[] : [], alerts: alerts.data ?? [] };
 }
 
-export async function getWorkspace(client: ManagerClient, campaignId: string | null): Promise<CampaignWorkspace> {
-  const [draft, seed] = await Promise.all([
+export async function getWorkspace(client: ManagerClient, access: Awaited<ReturnType<typeof requireManager>>["access"],
+  campaignId: string | null): Promise<CampaignWorkspace> {
+  const [draft, seed, active] = await Promise.all([
     client.from("campaign_drafts").select("revision,base_version,content").eq("draft_key", campaignId ?? "new")
       .maybeSingle<{ revision: string; base_version: number; content: CampaignDraft }>(),
     campaignId ? client.rpc("scr04_campaign_seed", { p_campaign: campaignId }).maybeSingle<{
       version: number; content: CampaignDraft;
-    }>() : Promise.resolve(null),
+    }>() : null,
+    campaignId ? serviceClient().rpc("scr05a_settings", {
+      ...actorArgs(access), p_campaign: campaignId,
+    }).maybeSingle<ActiveSettings>() : null,
   ]);
-  if (draft.error || seed?.error) managerProblem(draft.error?.code ?? seed?.error?.code);
+  if (draft.error || seed?.error || active?.error) managerProblem(draft.error?.code ?? seed?.error?.code ?? active?.error?.code);
   if (campaignId && !seed?.data) notFound();
   const version = seed?.data?.version ?? 0;
-  const content = draft.data?.base_version === version
-    ? draft.data.content : seed?.data?.content ?? newDraft;
-  // Published schedule and name are authoritative, including the engine's automatic start time.
-  const settings = seed?.data?.content.settings;
-  const paths = [...new Set(content.prizes.flatMap(prize => prize.imagePath ? [prize.imagePath] : []))];
+  const content = seed?.data && version > 0 ? seed.data.content : parseDraft(draft.data?.content) ?? seed?.data?.content ?? newDraft;
+  const legacyReserveDraft = version === 0 && content.allocations.some(row => row.reserveQuantity > 0);
+  const allocations = content.allocations.filter(row => row.quantity > 0 || (version === 0 && row.reserveQuantity === 0)).map(row => ({ ...row, reserveQuantity: 0 }));
+  const paths = version > 0 ? [] : [...new Set(content.prizes.flatMap(prize => prize.imagePath ? [prize.imagePath] : []))];
   const images = paths.length > 0 ? await client.storage.from("prize-images").createSignedUrls(paths, 3600) : null;
   const imageUrls = Object.fromEntries((images?.data ?? []).flatMap(item =>
     item.signedUrl && item.path ? [[item.path, item.signedUrl]] : []));
-  return {
-    content: settings ? { ...content, settings: {
-      ...content.settings, name: settings.name, startsAt: settings.startsAt, endsAt: settings.endsAt,
-    } } : content,
-    version, revision: draft.data?.revision ?? null, imageUrls,
-  };
+  const { policyId, ...settings } = active?.data ?? { policyId: null };
+  return { content: { ...content, allocations, settings: { ...newDraft.settings, ...content.settings, ...settings } },
+    version, revision: draft.data?.revision ?? null, policyId, legacyReserveDraft, imageUrls };
 }
 
 export function managerProblem(code?: string): never {
@@ -112,6 +126,26 @@ export async function campaignMutation(input: unknown) {
     const { error } = await serviceClient().rpc("scr03_pause_campaign", { ...actor, p_paused: data.paused, p_reason: reason });
     if (error) managerProblem(error.code);
     return;
+  }
+
+  if (data.action === "settings") {
+    const settings = parseSettings(data.settings);
+    const policy = data.policyId;
+    if (!data.campaignId || !settings
+      || (policy !== null && (typeof policy !== "number" || !Number.isSafeInteger(policy) || policy < 1))) {
+      problem(400, "invalid_campaign");
+    }
+    const { data: updated, error } = await serviceClient().rpc("scr05a_settings", {
+      ...actor, p_expected_policy: policy, p_rules: {
+        standard_minimum_fils: settings.standardMinimumFils, premium_minimum_fils: settings.premiumMinimumFils,
+        scratch_valid_for_seconds: settings.scratchSeconds, stock_warning_percent: settings.warningPercent,
+        stock_critical_percent: settings.criticalPercent, renewal_enabled: settings.renewalEnabled, renewal_limit: settings.renewalLimit,
+      },
+    }).maybeSingle<ActiveSettings>();
+    if (error?.code === "55000") problem(409, "campaign_settings_closed");
+    if (error) managerProblem(error.code);
+    if (!updated) problem(404, "campaign_not_found");
+    return updated;
   }
 
   if (data.revision !== null && (typeof data.revision !== "string" || !isAccountId(data.revision))) {

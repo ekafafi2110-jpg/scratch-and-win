@@ -48,8 +48,9 @@ export function prizeValue(prize: PrizeDetails) {
 const labels: Record<string, string> = {
   ineligible: "صافي الفاتورة أقل من الحد المؤهل لإصدار بطاقة.",
   duplicate_invoice: "سُجّلت هذه الفاتورة مسبقًا. تحقق من المبلغ واستخدم حساب ومتصفح الإصدار لإعادة عرض الرمز.",
-  stock_exhausted: "نفد مخزون البطاقات. سُجّل الاستحقاق للمتابعة مع المدير. يمكنك إعادة عرض الرمز بعد التسوية.",
-  service_unavailable: "الاستحقاق قيد المعالجة لدى المدير. يمكنك إعادة عرض الرمز بعد التسوية.",
+  stock_exhausted: "نفد المخزون المتاح لهذه الفاتورة. لم تُصدر بطاقة.",
+  service_unavailable: "تعذّر إصدار البطاقة حاليًا.",
+  historical_entitlement: "لهذه الفاتورة سجل استحقاق قديم. راجع المدير.",
   no_existing_card: "لا توجد بطاقة سابقة لهذه الفاتورة.",
   campaign_unavailable: "لا توجد حملة متاحة للإصدار الآن.",
   expired: "انتهت صلاحية هذه البطاقة.",
