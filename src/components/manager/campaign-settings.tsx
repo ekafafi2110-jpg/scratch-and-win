@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { CalendarClock, Layers, Settings2 } from "lucide-react";
 import type { Settings } from "@/lib/manager/campaign";
 import { asciiDigits, currencyLabel, decimalUnits, money, parseHours, showHours, showUnits } from "@/lib/manager/presentation";
+import { InfoTip } from "./info-tip";
 
 import type { IssuanceAction } from "./campaign-editor";
 
@@ -109,17 +110,24 @@ export function CampaignSettings({ value, onChange, save, continueNext, publishe
         </div>
         <fieldset className="schedule">
           <legend>التجديد التلقائي لكل فئة</legend>
-          <label className="check"><input type="checkbox" checked={value.renewalEnabled}
+          <p className="panel-note">يمكن إضافة دورة التوزيع المعتمدة عند النفاد خلال مدة الحملة.</p>
+          <InfoTip label="التجديد التلقائي">السقف اختياري ولا يشمل الدورة الأصلية. يُطبّق المحرك الحد لكل فئة، ولا يغيّر البطاقات الصادرة.</InfoTip>
+          <label className="check switch-row"><input type="checkbox" role="switch" checked={value.renewalEnabled}
             onChange={event => update({ renewalEnabled: event.target.checked })} /> تفعيل التجديد عند نفاد مخزون الفئة</label>
-          <label>الحد الأقصى لمرات التجديد
-            <input className="field numeric" type="number" min={0} max={2147483647} step={1}
-              placeholder="بلا حد" value={value.renewalLimit ?? ""}
-              onChange={event => update({ renewalLimit: event.target.value === "" ? null : event.target.valueAsNumber })} />
-          </label>
-          <p className="panel-note">اتركه فارغًا للتجديد بلا حد. الصفر يوقف التجديد. العدد لا يشمل الدورة الأصلية.</p>
+          <div>
+            <label>الحد الأقصى لمرات التجديد
+              <input className="field numeric" type="number" min={0} max={2147483647} step={1}
+                placeholder="بلا حد" value={value.renewalLimit ?? ""}
+                onChange={event => update({ renewalLimit: event.target.value === "" ? null : event.target.valueAsNumber })} />
+            </label>
+            <InfoTip label="سقف التجديد">اترك الحقل فارغًا للتجديد بلا حد، أو أدخل صفرًا لمنع التجديد. يتقدم العداد مع كل دورة مكتملة ولا يُعاد ضبطه بتعديل السقف.</InfoTip>
+          </div>
         </fieldset>
-        <label className="check"><input type="checkbox" checked={value.releaseUnrevealedStock} disabled={published}
-          onChange={event => update({ releaseUnrevealedStock: event.target.checked })} /> إعادة الجوائز غير المكشوفة إلى المخزون عند انتهاء البطاقة</label>
+          <div>
+            <label className="check"><input type="checkbox" checked={value.releaseUnrevealedStock} disabled={published}
+              onChange={event => update({ releaseUnrevealedStock: event.target.checked })} /> إعادة الجوائز غير المكشوفة إلى المخزون عند انتهاء البطاقة</label>
+            <InfoTip label="إعادة الجائزة عند انتهاء البطاقة">عند انتهاء بطاقة لم تُكشف، تعود جائزتها للمخزون. لا يغيّر هذا البطاقات التي سبق إصدارها أو الجوائز المكشوفة.</InfoTip>
+          </div>
         {!cancelled && !ended && <div className="button-row">
           <button type="button" className="button button-quiet" onClick={save}>حفظ الإعدادات</button>
           {!published && <button type="button" className="button button-primary" onClick={continueNext}>حفظ ومتابعة</button>}
