@@ -1,9 +1,10 @@
+import { tierNames } from "@/lib/manager/campaign";
 import Link from "next/link";
 import { ReceiptText, Ticket } from "lucide-react";
 import { PageHeading } from "@/components/manager/page-heading";
 import { LedgerExport, LedgerFilters } from "@/components/manager/ledger-controls";
 import { cardStates, displayDate, displayNumber, displayTime, money } from "@/lib/manager/presentation";
-import { ledgerFilters, pageSize, type LedgerRow } from "@/lib/manager/report";
+import { issueKindLabel, ledgerFilters, pageSize, type LedgerRow } from "@/lib/manager/report";
 import { getLedger, pageManager } from "@/lib/manager/server";
 
 export const metadata = { title: "كشف حساب المنح والاستبدال" };
@@ -90,6 +91,9 @@ function LedgerDetails({ row }: { row: LedgerRow }) {
     <dt>رقم البطاقة الكامل</dt><dd><bdi>{row.id}</bdi></dd>
     <dt>الحملة</dt><dd>{row.campaign_name}</dd>
     {row.original_status === "cancelled" && <><dt>حالة الإغلاق</dt><dd>ملغاة</dd></>}
+    <dt>نوع الإصدار</dt><dd>{issueKindLabel(row.issue_kind)}</dd>
+    {row.tier && <><dt>فئة البطاقة</dt><dd>{tierNames[row.tier]}</dd></>}
+    {row.purchased_at && <><dt>وقت الشراء (عمّان)</dt><dd dir="ltr">{displayTime(row.purchased_at)}</dd></>}
     <dt>فاتورة الإصدار</dt><dd><bdi>{row.issue_receipt}</bdi> · {money(row.issue_amount_fils)}</dd>
     <dt>موظف الإصدار</dt><dd>{row.issuer}</dd>
     <dt>وقت الإصدار</dt><dd><bdi dir="ltr">{displayTime(row.issued_at)}</bdi></dd>

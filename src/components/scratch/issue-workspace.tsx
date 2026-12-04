@@ -8,9 +8,11 @@ import { scratchRequest } from "./request";
 
 type IssueResult = { status?: string; error?: string; qr_data_url?: string; open_url?: string; historical?: boolean };
 
-export function IssueWorkspace() {
+export function IssueWorkspace({ previous = false }: { previous?: boolean }) {
   const [number, setNumber] = useState("");
   const [amount, setAmount] = useState("");
+  const [purchaseLocal, setPurchaseLocal] = useState("");
+  const [verifiedReceipt, setVerifiedReceipt] = useState(false);
   const [notice, setNotice] = useState("");
   const [card, setCard] = useState<{ qr: string; openUrl?: string }>();
   const [phone, setPhone] = useState("");
@@ -26,13 +28,16 @@ export function IssueWorkspace() {
       setNotice(scratchMessage("invalid_input"));
       return;
     }
-    const body = { receiptNumber: number, netAmountFils, recoverOnly };
+    const body = previous
+      ? { receiptNumber: number, netAmountFils, purchaseLocal, verifiedReceipt }
+      : { receiptNumber: number, netAmountFils, recoverOnly };
+    const path = previous ? "/previous-issue" : "/issue";
     locked.current = true;
     setBusy(true);
     setNotice("");
     try {
-      let result = await scratchRequest<IssueResult>("/issue", body);
-      if (result.error === "browser_required") result = await scratchRequest<IssueResult>("/issue", body);
+      let result = await scratchRequest<IssueResult>(path, body);
+      if (result.error === "browser_required") result = await scratchRequest<IssueResult>(path, body);
       if (result.status === "issued" && result.qr_data_url) {
         setCard({ qr: result.qr_data_url, openUrl: result.open_url });
       } else {
@@ -74,6 +79,8 @@ export function IssueWorkspace() {
     clearCard();
     setNumber("");
     setAmount("");
+    setPurchaseLocal("");
+    setVerifiedReceipt(false);
     requestAnimationFrame(() => receipt.current?.focus());
   }
 
@@ -108,17 +115,27 @@ export function IssueWorkspace() {
       <fieldset className="promotion-panel promotion-fields" disabled={busy}>
         <label><span><ReceiptText size={19} aria-hidden="true" /> رقم الفاتورة</span>
           <input className="field" ref={receipt} required maxLength={128} value={number}
-            onChange={event => setNumber(event.target.value)} placeholder="أدخل رقم الفاتورة" />
+            onChange={event => { setNumber(event.target.value); setVerifiedReceipt(false); }} placeholder="أدخل رقم الفاتورة" />
         </label>
         <label><span><Coins size={19} aria-hidden="true" /> صافي مبلغ الفاتورة (دينار)</span>
           <input className="field" required inputMode="decimal" maxLength={16} value={amount}
-            onChange={event => setAmount(event.target.value)} placeholder="أدخل صافي المبلغ" />
+            onChange={event => { setAmount(event.target.value); setVerifiedReceipt(false); }} placeholder="أدخل صافي المبلغ" />
         </label>
+        {previous && <>
+          <label>تاريخ ووقت الشراء (بتوقيت عمّان)
+            <input className="field" type="datetime-local" step={1} lang="en-GB" required value={purchaseLocal}
+              onChange={event => { setPurchaseLocal(event.target.value); setVerifiedReceipt(false); }} />
+          </label>
+          <label className="check">
+            <input type="checkbox" required checked={verifiedReceipt} onChange={event => setVerifiedReceipt(event.target.checked)} />
+            تحققت من رقم الفاتورة ووقتها وصافي المبلغ في الفاتورة الأصلية أو نقطة البيع.
+          </label>
+        </>}
       </fieldset>
       <button className="button promotion-primary" type="submit" disabled={busy}><QrMark />
-        {busy ? "جارٍ تجهيز الرمز…" : "إصدار بطاقة ربح"}
+        {busy ? "جارٍ تجهيز الرمز…" : previous ? "إصدار عن فاتورة سابقة" : "إصدار بطاقة ربح"}
       </button>
-      <button className="button button-outline" type="submit" value="recover" disabled={busy}>إعادة عرض رمز سابق</button>
+      {!previous && <button className="button button-outline" type="submit" value="recover" disabled={busy}>إعادة عرض رمز سابق</button>}
       {notice && <p className="notice notice-error" role="alert">{notice}</p>}
     </form>
   );

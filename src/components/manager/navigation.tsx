@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRef } from "react";
-import { Gauge, Menu, Settings2, Ticket, UsersRound } from "lucide-react";
+import { Gauge, History, Menu, Settings2, Ticket, UsersRound } from "lucide-react";
 import { AuthForm } from "../auth-form";
 
 const links = [
   { url: "/manager", label: "لوحة التحكم", icon: Gauge },
   { url: "/manager/campaigns", label: "الحملات", icon: Settings2 },
+  { url: "/manager/previous-receipt", label: "فاتورة سابقة", icon: History },
   { url: "/manager/ledger", label: "كشف الحساب", icon: Ticket },
   { url: "/manager/staff", label: "إدارة الموظفين", icon: UsersRound },
 ];

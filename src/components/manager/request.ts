@@ -5,6 +5,7 @@ const errors: Record<string, string> = {
   campaign_settings_closed: "انتهت الحملة أو أُلغيت. لم تتغيّر الإعدادات.",
   campaign_schedule_conflict: "تتداخل فترة الإصدار مع حملة أخرى. اختر فترة مختلفة أو أوقف الحملة المتعارضة مؤقتًا.",
   campaign_cancelled: "أُلغيت الحملة نهائيًا. لا يمكن استئناف الإصدار.",
+  previous_feature_unavailable: "إصدار الفواتير السابقة قيد التهيئة.",
   invalid_campaign: "تحقق من القيم المطلوبة وترتيب التواريخ وحدود الأهلية والتنبيهات.",
   invalid_allocation: "طابق كميات التوزيع مع عدد الكوبونات وحدّد كمية لكل جائزة.",
   invalid_image: "اختر صورة PNG أو JPEG أو WebP سليمة.",

@@ -100,6 +100,7 @@ declare
   purchased_at timestamptz := p_purchase_local at time zone 'Asia/Amman';
   browser_key bytea;
   proof record;
+  locked_campaigns uuid[];
   campaign public.campaigns%rowtype;
   rules public.campaign_versions%rowtype;
   policy private.scr05a_policy%rowtype;
@@ -144,15 +145,19 @@ begin
 
   -- Row locks serialize selection with an ordinary draw, renewal, expiry,
   -- cancellation or manager setting change. The receipt lock always comes first.
-  perform 1 from public.campaigns c
-  where c.id in (select p.campaign_id from private.scr05b_campaign_at(purchased_at) p)
-  order by c.id for update;
+  select array_agg(locked.id) into locked_campaigns
+  from (
+    select c.id from public.campaigns c
+    where c.id in (select p.campaign_id from private.scr05b_campaign_at(purchased_at) p)
+    order by c.id for update
+  ) locked;
   operation_time := clock_timestamp();
   if purchased_at < operation_time - interval '168 hours' then return jsonb_build_object('status', 'purchase_too_old'); end if;
   if (select count(*) from private.scr05b_campaign_at(purchased_at)) <> 1
   then return jsonb_build_object('status', 'history_unavailable'); end if;
   select * into strict proof from private.scr05b_campaign_at(purchased_at);
-  if proof.proven is distinct from true then return jsonb_build_object('status', 'history_unavailable'); end if;
+  if proof.proven is distinct from true or (proof.campaign_id = any(locked_campaigns)) is distinct from true
+  then return jsonb_build_object('status', 'history_unavailable'); end if;
   select * into strict campaign from public.campaigns where id = proof.campaign_id;
   select * into strict rules from public.campaign_versions where id = proof.version_id;
   select * into policy from private.scr05a_policy where version_id = rules.id and effective_at <= purchased_at
@@ -164,6 +169,7 @@ begin
     when p_amount_fils >= policy.standard_minimum_fils then 'standard' end;
   if eligible_tier is null then return jsonb_build_object('status', 'ineligible'); end if;
   stock_state := private.scr05b_stock_at(rules.id, eligible_tier, purchased_at, policy, rules.release_unrevealed_stock);
+  if stock_state is null then return jsonb_build_object('status', 'history_unavailable'); end if;
   if stock_state not in ('available','renewable') then return jsonb_build_object('status', stock_state); end if;
 
   select * into redemption from public.redemptions where receipt_key = receipt collate "C";
@@ -341,7 +347,8 @@ begin
           else case when c.scratch_expires_at <= p_as_of then 'expired' else 'issued' end end
       else private.scr04_card_state(c, p_as_of) end as status,
       coalesce(case when p_mode = 'redemptions' then r.redeemed_at end, c.issued_at) as event_at,
-      c.issued_at, c.issue_kind, i.purchased_at, i.receipt_number as issue_receipt, i.net_amount_fils as issue_amount_fils,
+      c.issued_at, case when e.id is not null then 'legacy_exceptional' else c.issue_kind end as issue_kind,
+      prize.tier, i.purchased_at, i.receipt_number as issue_receipt, i.net_amount_fils as issue_amount_fils,
       coalesce(issuer.display_name, issuer.username) as issuer,
       r.redeemed_at, r.receipt_number as redeem_receipt, coalesce(redeemer.display_name, redeemer.username) as redeemer,
       r.applied_amount_fils, r.purchase_net_fils, r.eligible_amount_fils, campaign.name as campaign_name,
@@ -352,6 +359,7 @@ begin
     join public.prize_definitions prize on prize.id = c.prize_definition_id
     join public.profiles issuer on issuer.id = c.issued_by
     left join public.redemptions r on r.card_id = c.id and r.redeemed_at <= p_as_of
+    left join public.entitlement_incidents e on e.invoice_id = i.id
     left join public.profiles redeemer on redeemer.id = r.redeemed_by
     where c.issued_at <= p_as_of
       and ((p_mode = 'issues' and c.issued_at >= starts and c.issued_at < ends)
