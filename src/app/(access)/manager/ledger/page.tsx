@@ -4,8 +4,8 @@ import { ReceiptText, Ticket } from "lucide-react";
 import { PageHeading } from "@/components/manager/page-heading";
 import { LedgerExport, LedgerFilters } from "@/components/manager/ledger-controls";
 import { cardStates, displayDate, displayNumber, displayTime, money } from "@/lib/manager/presentation";
-import { issueKindLabel, ledgerFilters, pageSize, type LedgerRow } from "@/lib/manager/report";
-import { getLedger, pageManager } from "@/lib/manager/server";
+import { isExceptional, issueKindLabel, ledgerFilters, pageSize, type LedgerRow } from "@/lib/manager/report";
+import { getCampaigns, getLedger, pageManager } from "@/lib/manager/server";
 
 export const metadata = { title: "كشف حساب المنح والاستبدال" };
 
@@ -18,7 +18,17 @@ export default async function LedgerPage({ searchParams }: {
   const filters = ledgerFilters(query);
   query.delete("page");
   const isGrant = filters.mode === "issues";
-  const ledger = filters.valid ? await getLedger(client, filters, (filters.page - 1) * pageSize, pageSize) : null;
+  const [campaigns, ledger] = await Promise.all([
+    getCampaigns(client),
+    filters.valid ? getLedger(client, filters, (filters.page - 1) * pageSize, pageSize) : null,
+  ]);
+  const exportQuery = new URLSearchParams(query);
+  if (ledger) {
+    exportQuery.set("asOf", ledger.asOf);
+    exportQuery.set("period", "range");
+    exportQuery.set("from", filters.from);
+    exportQuery.set("to", filters.to);
+  }
   const pages = ledger ? Math.max(1, Math.ceil(ledger.count / pageSize)) : 1;
 
   function href(change: Record<string, string>) {
@@ -47,11 +57,11 @@ export default async function LedgerPage({ searchParams }: {
       </div>
       <section className="panel">
         <div className="table-tools">
-          <LedgerFilters filters={filters} key={`filters:${query}`} />
-          {ledger && <LedgerExport query={query.toString()} key={`export:${query}`} />}
+          <LedgerFilters filters={filters} campaigns={campaigns} key={`filters:${query}`} />
+          {ledger && <LedgerExport query={exportQuery.toString()} key={`export:${query}`} />}
         </div>
         {filters.valid && filters.period && <p className="panel-note">من <bdi>{displayDate(filters.from)}</bdi> إلى <bdi>{displayDate(filters.to)}</bdi></p>}
-        {!filters.valid && <p className="notice notice-error" role="alert">حدّد تاريخ بداية وتاريخ نهاية صالحين.</p>}
+        {!filters.valid && <p className="notice notice-error" role="alert">تحقّق من الفترة والفلاتر المختارة.</p>}
         {ledger && ledger.rows.length === 0 && <p className="empty-state">لا توجد سجلات في النتائج الحالية.</p>}
         {ledger && ledger.rows.length > 0 && <LedgerTable rows={ledger.rows} isGrant={isGrant} />}
         {pages > 1 && <nav className="pager" aria-label="صفحات كشف الحساب">
@@ -73,11 +83,14 @@ function LedgerTable({ rows, isGrant }: { rows: LedgerRow[]; isGrant: boolean })
         <tbody role="rowgroup">
           {rows.map(row => (
             <tr key={row.id} role="row">
-              <th scope="row" role="rowheader"><span className="mobile-cell-label" aria-hidden="true">رقم البطاقة</span><details className="ledger-details ledger-record"><summary aria-label={`تفاصيل البطاقة ${row.id.slice(0, 8).toUpperCase()}`}><bdi title={row.id}>{row.id.slice(0, 8).toUpperCase()}</bdi><span className="record-hint">التفاصيل</span></summary><LedgerDetails row={row} /></details></th>
+              <th scope="row" role="rowheader"><span className="mobile-cell-label" aria-hidden="true">رقم البطاقة</span><details className="ledger-details ledger-record"><summary aria-label={`تفاصيل البطاقة ${row.id.slice(0, 8).toUpperCase()}`}><bdi title={row.id}>{row.id.slice(0, 8).toUpperCase()}</bdi><span className="record-hint">التفاصيل</span></summary><LedgerDetails row={row} /></details>
+                <span className="ledger-campaign">{row.campaign_name}</span>
+                {isExceptional(row.issue_kind) && <span className="badge badge-exceptional">{row.issue_kind === "legacy_exceptional" ? "استثنائي قديم" : "استثنائي"}</span>}
+              </th>
               <td role="cell"><span className="mobile-cell-label" aria-hidden="true">رقم الفاتورة</span><bdi>{(isGrant ? row.issue_receipt : row.redeem_receipt) ?? "—"}</bdi></td>
               <td role="cell"><span className="mobile-cell-label" aria-hidden="true">{isGrant ? "المبلغ" : "الخصم الفعلي"}</span>{money(isGrant ? row.issue_amount_fils : row.applied_amount_fils)}</td>
               <td role="cell" className="record-employee"><span className="mobile-cell-label" aria-hidden="true">الموظف</span>{(isGrant ? row.issuer : row.redeemer) ?? "—"}</td>
-              <td role="cell" className="record-status"><span className={`badge badge-${row.status}`}>{cardStates[row.status]}</span></td>
+              <td role="cell" className="record-status"><span className={`badge badge-${row.status}`}>{row.original_status === "cancelled" ? "ملغاة" : cardStates[row.status]}</span></td>
             </tr>
           ))}
         </tbody>

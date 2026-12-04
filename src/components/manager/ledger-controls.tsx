@@ -2,10 +2,13 @@
 
 import { useState } from "react";
 import { Download, Search } from "lucide-react";
-import type { ledgerFilters } from "@/lib/manager/report";
+import { issueClasses, ledgerStatuses, type ledgerFilters } from "@/lib/manager/report";
 import { managerResponse, messageOf } from "./request";
 
-export function LedgerFilters({ filters }: { filters: ReturnType<typeof ledgerFilters> }) {
+export function LedgerFilters({ filters, campaigns }: {
+  filters: ReturnType<typeof ledgerFilters>;
+  campaigns: { id: string; name: string }[];
+}) {
   const [period, setPeriod] = useState(filters.period);
   return (
     <form action="/manager/ledger" className="ledger-filters">
@@ -19,6 +22,20 @@ export function LedgerFilters({ filters }: { filters: ReturnType<typeof ledgerFi
         <label>من <input type="date" lang="en-GB" name="from" className="field" defaultValue={filters.from} required /></label>
         <label>إلى <input type="date" lang="en-GB" name="to" className="field" defaultValue={filters.to} required /></label>
       </div>}
+      <div className="ledger-scope filter-form">
+        <label>الحملة <select name="campaign" className="field" defaultValue={filters.campaign ?? ""}>
+          <option value="">الكل</option>
+          {campaigns.map(campaign => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}
+        </select></label>
+        <label>حالة البطاقة <select name="status" className="field" defaultValue={filters.status ?? ""}>
+          <option value="">الكل</option>
+          {Object.entries(ledgerStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+        <label>نوع الإصدار <select name="issue" className="field" defaultValue={filters.issueClass ?? ""}>
+          <option value="">الكل</option>
+          {Object.entries(issueClasses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+      </div>
       <label className="search-control"><span className="sr-only">ابحث برقم البطاقة أو الفاتورة أو اسم الموظف</span>
         <Search size={19} aria-hidden="true" />
         <input className="field" type="search" name="q" defaultValue={filters.search}

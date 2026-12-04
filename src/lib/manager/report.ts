@@ -1,5 +1,5 @@
 import type { tierNames } from "./campaign";
-import { localToday, type CardState } from "./presentation";
+import { cardStates, localToday, type CardState } from "./presentation";
 
 export type LedgerRow = {
   id: string;
@@ -26,6 +26,9 @@ const issueKinds: Record<IssueKind, string> = {
   ordinary: "إصدار عادي", previous: "فاتورة سابقة", exceptional: "إصدار استثنائي",
   legacy_exceptional: "تسوية استحقاق قديم",
 };
+export const isExceptional = (kind?: IssueKind) => kind === "exceptional" || kind === "legacy_exceptional";
+export const ledgerStatuses = { ...cardStates, cancelled: "ملغاة" };
+export const issueClasses = { ordinary: "عادي", exceptional: "استثنائي" };
 export const issueKindLabel = (kind: IssueKind = "ordinary") => issueKinds[kind];
 
 export type Ledger = { count: number; amountFils: number; rows: LedgerRow[]; asOf: string };
@@ -43,12 +46,18 @@ export function ledgerFilters(params: URLSearchParams) {
   const requestedFrom = params.get("from");
   const requestedTo = params.get("to");
   const period = params.get("period") === "range";
-  const valid = !period || (isDate(requestedFrom) && isDate(requestedTo) && requestedFrom <= requestedTo);
+  const campaign = params.get("campaign") || null;
+  const status = params.get("status") || null;
+  const issueClass = params.get("issue") || null;
+  const valid = (!period || (isDate(requestedFrom) && isDate(requestedTo) && requestedFrom <= requestedTo))
+    && (!campaign || /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(campaign))
+    && (!status || Object.hasOwn(ledgerStatuses, status))
+    && (!issueClass || Object.hasOwn(issueClasses, issueClass));
   const from = period && isDate(requestedFrom) ? requestedFrom : today;
   const to = period && isDate(requestedTo) ? requestedTo : today;
   const search = (params.get("q") ?? "").trim().slice(0, 128);
   const requestedPage = Number(params.get("page"));
   const page = Number.isInteger(requestedPage) && requestedPage >= 1 && requestedPage <= 1_000_000
     ? requestedPage : 1;
-  return { mode, from, to, search, page, period, valid };
+  return { mode, from, to, search, page, period, valid, campaign, status, issueClass };
 }

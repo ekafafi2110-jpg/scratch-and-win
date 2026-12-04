@@ -78,6 +78,13 @@ describe("manager input formatting", () => {
     }
   });
 
+  it("validates the campaign, status and issue class shared by the ledger and Excel", () => {
+    expect(ledgerFilters(new URLSearchParams("campaign=bad&status=issued")).valid).toBe(false);
+    expect(ledgerFilters(new URLSearchParams("status=constructor&issue=exceptional")).valid).toBe(false);
+    expect(ledgerFilters(new URLSearchParams("campaign=05b00000-0000-0000-0000-000000000004&status=cancelled&issue=exceptional")))
+      .toMatchObject({ valid: true, campaign: "05b00000-0000-0000-0000-000000000004", status: "cancelled", issueClass: "exceptional" });
+  });
+
   it("defaults to today in Amman and validates inclusive date ranges", () => {
     expect(ledgerFilters(new URLSearchParams())).toMatchObject({ from: localToday(), to: localToday(), mode: "issues", valid: true });
     expect(ledgerFilters(new URLSearchParams("period=range&from=2026-02-30&to=2026-03-01")).valid).toBe(false);

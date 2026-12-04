@@ -43,8 +43,9 @@ function browser(cookies = new Map()) {
       if (xlsx) {
         assert.equal(response.status, status, path);
         assert.match(response.headers.get("content-type") ?? "", /spreadsheetml/);
-        assert.deepEqual(new Uint8Array(await response.arrayBuffer()).slice(0, 4), Uint8Array.of(80, 75, 3, 4));
-        return;
+        const file = new Uint8Array(await response.arrayBuffer());
+        assert.deepEqual(file.slice(0, 4), Uint8Array.of(80, 75, 3, 4));
+        return file;
       }
       if (redirectTo || pageTitle) {
         assert.equal(response.status, status, path);
