@@ -8,6 +8,7 @@ import { CampaignSettings } from "./campaign-settings";
 import { Distribution } from "./distribution";
 import { PrizeEditor } from "./prize-editor";
 import { messageOf, sendManager } from "./request";
+import { InfoTip } from "./info-tip";
 
 const tabs = [
   { id: "settings", label: "الإعدادات", icon: Settings2 },
@@ -162,7 +163,6 @@ export function CampaignEditor({ campaign, workspace, initialTab, ended, excepti
       </nav>
       {error && <p className="notice notice-error" role="alert">{error}</p>}
       {notice && <p className="notice notice-success" role="status">{notice}</p>}
-      {workspace.legacyReserveDraft && <p className="notice">تحتوي المسودة السابقة على احتياطي. راجع الكميات العادية قبل إطلاق الحملة.</p>}
       <fieldset disabled={busy} className="editor-fields">
         <legend className="sr-only">إعدادات الحملة</legend>
         {tab === "prizes" && <PrizeEditor prizes={draft.prizes} previews={previews} savePrize={savePrize}
@@ -174,12 +174,13 @@ export function CampaignEditor({ campaign, workspace, initialTab, ended, excepti
           published={published} paused={paused} cancelled={cancelled} ended={ended} changeIssuance={changeIssuance} />}
         {tab === "settings" && published && (
           <section className="panel mt-3">
-            <div className="section-heading"><h2>الإصدار الاستثنائي عن فاتورة سابقة</h2></div>
+            <div className="section-heading"><h2>السماح بالإصدار الاستثنائي</h2>
+              <InfoTip label="الإصدار الاستثنائي">يتيح إصدار جائزة إضافية عند ثبوت أهلية فاتورة سابقة وعدم توفر مخزونها العادي. لا يغيّر المخزون أو عدّاد التجديد، ويظل متوقفًا ما لم يفعّله المدير.</InfoTip>
+            </div>
             {exceptional === null ? <p className="panel-note">هذه الميزة قيد التهيئة.</p> : (
               <>
-                <p className="panel-note">يسمح ببطاقة إضافية عند نفاد المخزون فقط إذا ثبت استحقاق الفاتورة وقت الشراء.</p>
-                <label className="check"><input type="checkbox" checked={exceptional}
-                  onChange={event => void changeExceptional(event.target.checked)} /> السماح بالإصدار الاستثنائي</label>
+                <label className="check switch-row"><input type="checkbox" role="switch" checked={exceptional}
+                  onChange={event => void changeExceptional(event.target.checked)} /> تفعيل الإصدار الاستثنائي للفواتير السابقة</label>
               </>
             )}
           </section>

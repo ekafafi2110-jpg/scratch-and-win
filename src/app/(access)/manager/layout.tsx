@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Bell } from "lucide-react";
 import type { ReactNode } from "react";
 import { AuthForm } from "@/components/auth-form";
 import { Brand } from "@/components/brand";
@@ -16,7 +15,6 @@ export default async function ManagerLayout({ children }: { children: ReactNode 
           <Link className="brand-link" href="/manager" aria-label="لوحة التحكم"><Brand /></Link>
           <ManagerNavigation />
           <div className="header-actions">
-            <Link className="icon-button" href="/manager#inventory" aria-label="تنبيهات المخزون"><Bell size={21} /></Link>
             <div className="desktop-logout"><AuthForm mode="logout" /></div>
           </div>
         </div>
