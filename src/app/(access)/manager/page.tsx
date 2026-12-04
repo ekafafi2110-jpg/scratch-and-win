@@ -53,27 +53,27 @@ export default async function ManagerDashboard({ searchParams }: { searchParams:
               <section key={itemCampaign.id} className="campaign-stock" aria-label={itemCampaign.name}>
                 <h3>{itemCampaign.name}</h3>
                 {stock.length === 0 && <p className="panel-note">يظهر المخزون بعد اعتماد توزيع الجوائز.</p>}
-            {stock.map(item => {
-              const levels = alerts.filter(alert => alert.tier === item.tier).map(alert => alert.kind);
-              const alert = levels.includes("stock_exhausted") ? "نفد المخزون" : levels.includes("stock_critical")
-                ? "المخزون حرج" : levels.includes("stock_warning") ? "المخزون منخفض" : null;
-              return (
-                <div className={`stock-line stock-${item.tier}`} key={item.tier}>
-                  <div><strong>جوائز الفئة {tierNames[item.tier]}</strong>
-                    <p>الدورة {item.cycle_no + 1} · الكمية {item.quantity} · المصدرة {item.issued} · المتبقية {item.remaining}</p>
-                    <p>استهلاك الدورة {displayPercent(item.quantity ? 100 * item.issued / item.quantity : 0)}</p>
-                    <p>التجديد {item.renewal_enabled ? "مفعّل" : "متوقف"} · المنفذ {item.renewals_done} · السقف {item.renewal_limit ?? "∞"} · المتبقي {item.renewals_remaining ?? "∞"}</p>
-                    <p>إجمالي البطاقات العادية {item.total_issued}</p>
-                    {item.older_available > 0 && <p>متاح من دورات سابقة {item.older_available}</p>}
-                    {item.legacy_occupied > 0 && <p>خانات مشغولة ببطاقات استثنائية قديمة {item.legacy_occupied}</p>}
-                    {item.state === "renewable" && <p>تُضاف دورة عند الإصدار المؤهل التالي.</p>}
-                    {item.state === "stock_exhausted" && <p>الإصدار متوقف لهذه الفئة.</p>}
-                    {alert && <span className="badge badge-expired">{alert}</span>}
-                  </div>
-                  <Link className="button button-quiet" href={`/manager/campaigns?campaign=${itemCampaign.id}&tab=distribution`}>توزيع الجوائز</Link>
-                </div>
-              );
-            })}
+                {stock.map(item => {
+                  const levels = alerts.filter(alert => alert.tier === item.tier).map(alert => alert.kind);
+                  const alert = levels.includes("stock_exhausted") ? "نفد المخزون" : levels.includes("stock_critical")
+                    ? "المخزون حرج" : levels.includes("stock_warning") ? "المخزون منخفض" : null;
+                  return (
+                    <div className={`stock-line stock-${item.tier}`} key={item.tier}>
+                      <div><strong>جوائز الفئة {tierNames[item.tier]}</strong>
+                        <p>الدورة {item.cycle_no + 1} · الكمية {item.quantity} · المصدرة {item.issued} · المتبقية {item.remaining}</p>
+                        <p>استهلاك الدورة {displayPercent(item.quantity ? 100 * item.issued / item.quantity : 0)}</p>
+                        <p>التجديد {item.renewal_enabled ? "مفعّل" : "متوقف"} · المنفذ {item.renewals_done} · السقف {item.renewal_limit ?? "∞"} · المتبقي {item.renewals_remaining ?? "∞"}</p>
+                        <p>إجمالي البطاقات العادية {item.total_issued}</p>
+                        {item.older_available > 0 && <p>متاح من دورات سابقة {item.older_available}</p>}
+                        {item.legacy_occupied > 0 && <p>خانات مشغولة ببطاقات استثنائية قديمة {item.legacy_occupied}</p>}
+                        {item.state === "renewable" && <p>تُضاف دورة عند الإصدار المؤهل التالي.</p>}
+                        {item.state === "stock_exhausted" && <p>الإصدار متوقف لهذه الفئة.</p>}
+                        {alert && <span className="badge badge-expired">{alert}</span>}
+                      </div>
+                      <Link className="button button-quiet" href={`/manager/campaigns?campaign=${itemCampaign.id}&tab=distribution`}>توزيع الجوائز</Link>
+                    </div>
+                  );
+                })}
               </section>
             ))}
             {campaign && <a className="button button-quiet" href="#pending-entitlements">عرض الاستحقاقات التاريخية</a>}
