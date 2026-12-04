@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, BellRing, CircleX, Clock3, Gauge, Gift, Ticket } from "lucide-react";
+import { Activity, BellRing, CircleX, Clock3, Gauge, Gift, QrCode, ScanLine, Ticket } from "lucide-react";
 import { displayDate, displayNumber, displayPercent } from "@/lib/manager/presentation";
 import { CampaignPicker } from "@/components/manager/campaign-picker";
 import { PageHeading } from "@/components/manager/page-heading";
@@ -30,6 +30,10 @@ export default async function ManagerDashboard({ searchParams }: { searchParams:
   return (
     <>
       <PageHeading title="لوحة التحكم" description="أداء الحملات والبطاقات ومخزون الجوائز" icon={Gauge} />
+      <div className="button-row mb-4">
+        <Link className="button button-primary" href="/manager/issue"><QrCode size={18} aria-hidden="true" /> إصدار بطاقة</Link>
+        <Link className="button button-outline" href="/manager/redeem"><ScanLine size={18} aria-hidden="true" /> استبدال الجائزة</Link>
+      </div>
       <CampaignPicker campaigns={campaigns} key={campaign?.id ?? "all"} selected={campaign?.id ?? ""} />
       <div className="metric-grid">
         {metrics.map(({ label, value, icon: Icon, color }) => (
