@@ -20,6 +20,10 @@ export function couponToken(input: string) {
   return scratchTokenPattern.test(token) ? token : null;
 }
 
+export function shortCardNumber(id: string) {
+  return id.slice(0, 8).toUpperCase();
+}
+
 export function couponNumber(token: string) {
   return token.toUpperCase().match(/.{1,8}/g)?.join("-") ?? "";
 }
@@ -76,6 +80,8 @@ const labels: Record<string, string> = {
   already_redeemed: "استُبدلت هذه الجائزة بالفعل.",
   issuer_browser: "افتح البطاقة على هاتف العميل. لا يمكن خدشها من متصفح الإصدار.",
   staff_session: "افتح البطاقة من متصفح العميل دون تسجيل دخول الموظف.",
+  card_number_not_found: "لم نجد بطاقة بهذا الرقم. تحقّق منه أو امسح رمز الاستبدال.",
+  ambiguous_card_number: "يتطابق الرقم مع أكثر من بطاقة. امسح رمز الاستبدال أو أدخل رمز الاستبدال الطويل.",
   not_found: "تعذر العثور على البطاقة. تحقق من الرمز وحاول مرة أخرى.",
   invalid_input: "تحقق من البيانات المدخلة وحاول مرة أخرى.",
   receipt_required: "أدخل رقم فاتورة الاستبدال من نقطة البيع.",

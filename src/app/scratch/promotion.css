@@ -118,6 +118,9 @@
   display: block; padding: .35rem; margin: .22rem 0 .38rem; overflow-wrap: anywhere; user-select: all;
   background: #fffb; border-radius: .46rem; color: #3b183c; font-size: clamp(.66rem, 2.7vw, .9rem);
 }
+.promotion-coupon-details .promotion-card-number {
+  font-size: clamp(1rem, 4vw, 1.4rem); font-weight: 800; letter-spacing: .06em;
+}
 .promotion-coupon-details p { font-size: .83rem; font-weight: 650; }
 
 @media (max-width: 420px) {

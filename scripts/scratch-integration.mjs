@@ -55,11 +55,13 @@ export async function verifyScratch({ admin, managerDb, actor, browser, signInMa
     assert.equal(covered.status, "issued");
     assert.equal(covered.tier, "standard");
     assert.equal(covered.scratch_threshold_basis_points, 6000);
-    assert.ok(!("prize" in covered || "redeem_token" in covered || "qr_data_url" in covered));
+    assert.ok(!("prize" in covered || "redeem_token" in covered || "qr_data_url" in covered || "card_number" in covered));
   }
   const revealed = await post(customer, customerPath, { token, progressBasisPoints: 6000 });
   assert.equal(revealed.status, "revealed");
   assert.ok(revealed.redeem_token !== token);
+  assert.equal(revealed.card_number, issued.card_id.slice(0, 8).toUpperCase());
+  await post(customer, redeemPath, { action: "quote", cardNumber: revealed.card_number }, 401);
   const reopened = await post(customer, customerPath, { token });
   assert.equal(reopened.redeem_token, revealed.redeem_token);
   assert.equal(reopened.redeem_expires_at, revealed.redeem_expires_at);
@@ -68,6 +70,8 @@ export async function verifyScratch({ admin, managerDb, actor, browser, signInMa
   const scan = await post(issuer, redeemPath, { action: "quote", token: revealed.redeem_token });
   assert.equal(scan.status, "redeemable");
   assert.equal(scan.redeem_expires_at, revealed.redeem_expires_at);
+  const cardNumber = `  ${revealed.card_number.toLowerCase()}  `;
+  assert.deepEqual(await post(employee, redeemPath, { action: "quote", cardNumber }), scan);
   assert.equal((await post(issuer, redeemPath, { action: "quote", token })).status, "not_found");
   const missingReceipt = await post(issuer, redeemPath, { action: "confirm", token: revealed.redeem_token }, 400);
   assert.equal(missingReceipt.error, "receipt_required");
@@ -75,7 +79,9 @@ export async function verifyScratch({ admin, managerDb, actor, browser, signInMa
     action: "confirm", token: revealed.redeem_token, receiptNumber: "flow-checkout", eligibleAmountFils: 501,
     appliedAmountFils: 999999, // Untrusted input cannot override the database calculation.
   };
-  const completed = await post(issuer, redeemPath, redemption);
+  const { token: qrToken, ...checkout } = redemption;
+  const completed = await post(issuer, redeemPath, { ...checkout, cardNumber });
+  assert.equal(qrToken, revealed.redeem_token);
   assert.equal(completed.status, "redeemed");
   assert.equal(completed.applied_amount_fils, 501);
   assert.equal(completed.net_paid_fils, 0);

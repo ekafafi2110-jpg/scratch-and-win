@@ -1,3 +1,4 @@
+import { shortCardNumber } from "@/lib/scratch-presentation";
 import { tierNames } from "@/lib/manager/campaign";
 import Link from "next/link";
 import { ChevronDown, ReceiptText, Ticket } from "lucide-react";
@@ -86,7 +87,7 @@ function LedgerTable({ rows, isGrant }: { rows: LedgerRow[]; isGrant: boolean })
         <tbody role="rowgroup">
           {rows.map(row => (
             <tr key={row.id} role="row">
-              <th scope="row" role="rowheader"><span className="mobile-cell-label" aria-hidden="true">رقم البطاقة</span><details className="ledger-details ledger-record"><summary aria-label={`تفاصيل البطاقة ${row.id.slice(0, 8).toUpperCase()}`}><bdi title={row.id}>{row.id.slice(0, 8).toUpperCase()}</bdi><span className="record-hint">التفاصيل</span></summary><LedgerDetails row={row} /></details>
+              <th scope="row" role="rowheader"><span className="mobile-cell-label" aria-hidden="true">رقم البطاقة</span><details className="ledger-details ledger-record"><summary aria-label={`تفاصيل البطاقة ${shortCardNumber(row.id)}`}><bdi title={row.id}>{shortCardNumber(row.id)}</bdi><span className="record-hint">التفاصيل</span></summary><LedgerDetails row={row} /></details>
                 <span className="ledger-campaign">{row.campaign_name}</span>
                 {isExceptional(row.issue_kind) && <span className="badge badge-exceptional">{row.issue_kind === "legacy_exceptional" ? "استثنائي قديم" : "استثنائي"}</span>}
               </th>
@@ -107,7 +108,7 @@ function LedgerStatement({ rows, isGrant }: { rows: LedgerRow[]; isGrant: boolea
     <ul className="ledger-statement" aria-label="سجلات كشف الحساب">
       {rows.map(row => {
         const receipt = (isGrant ? row.issue_receipt : row.redeem_receipt) ?? "—";
-        const card = row.id.slice(0, 8).toUpperCase();
+        const card = shortCardNumber(row.id);
         return (
           <li key={row.id}>
             <details className="ledger-details">

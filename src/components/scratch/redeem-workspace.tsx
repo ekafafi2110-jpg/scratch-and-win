@@ -4,6 +4,7 @@ import { useCallback, useId, useRef, useState, type FormEvent } from "react";
 import { ScanLine, ShieldCheck } from "lucide-react";
 import { displayTime, money } from "@/lib/manager/presentation";
 import { couponToken, prizeValue, redemptionAmounts, scratchMessage, type PrizeDetails } from "@/lib/scratch-presentation";
+import { parseShortCardNumber } from "@/lib/scratch-inputs";
 import { CameraScanner } from "./camera-scanner";
 import { scratchRequest } from "./request";
 import { PrizeImage } from "./visuals";
@@ -13,6 +14,7 @@ type Redemption = Partial<Quote> & {
   status?: string; error?: string;
   applied_amount_fils?: number | null; net_paid_fils?: number | null;
 };
+type RedemptionReference = { token: string } | { cardNumber: string };
 type Checkout = { receiptNumber: string; eligibleAmountFils?: number; purchaseNetFils?: number };
 
 function isQuote(result: Redemption): result is Redemption & Quote {
@@ -22,7 +24,7 @@ function isQuote(result: Redemption): result is Redemption & Quote {
 
 export function RedeemWorkspace() {
   const [code, setCode] = useState("");
-  const [token, setToken] = useState("");
+  const [reference, setReference] = useState<RedemptionReference>();
   const [quote, setQuote] = useState<Quote>();
   const [completed, setCompleted] = useState<Redemption>();
   const [amounts, setAmounts] = useState<{ discount: number; paid: number }>();
@@ -33,7 +35,7 @@ export function RedeemWorkspace() {
   const purchaseHint = useId();
   const couponField = useRef<HTMLInputElement>(null);
 
-  const request = useCallback(async (codeToken: string, action: "quote" | "confirm", checkout?: Checkout) => {
+  const request = useCallback(async (reference: RedemptionReference, action: "quote" | "confirm", checkout?: Checkout) => {
     if (locked.current) return;
     locked.current = true;
     setBusy(true);
@@ -41,9 +43,9 @@ export function RedeemWorkspace() {
     setCamera(false);
     if (!checkout) setAmounts(undefined);
     try {
-      const result = await scratchRequest<Redemption>("/redeem", { token: codeToken, action, ...checkout });
+      const result = await scratchRequest<Redemption>("/redeem", { ...reference, action, ...checkout });
       if (isQuote(result)) {
-        setToken(codeToken);
+        setReference(reference);
         setQuote(result);
         const discount = result.applied_amount_fils;
         const paid = result.net_paid_fils;
@@ -52,14 +54,14 @@ export function RedeemWorkspace() {
         }
       } else if (result.status === "redeemed") {
         setQuote(undefined);
-        setToken("");
+        setReference(undefined);
         setCode("");
         setCompleted(result);
       } else {
         const status = result.error ?? result.status ?? "";
-        if (["expired", "cancelled", "already_redeemed", "not_found", "permission_denied", "authentication_required", "account_unavailable"].includes(status)) {
+        if (["expired", "cancelled", "already_redeemed", "not_found", "card_number_not_found", "ambiguous_card_number", "permission_denied", "authentication_required", "account_unavailable"].includes(status)) {
           setQuote(undefined);
-          setToken("");
+          setReference(undefined);
         }
         setNotice(scratchMessage(status));
       }
@@ -73,22 +75,27 @@ export function RedeemWorkspace() {
 
   const scan = useCallback((scanned: string) => {
     setCode("");
-    void request(scanned, "quote");
+    void request({ token: scanned }, "quote");
   }, [request]);
 
   function verify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const normalized = couponToken(code);
-    if (!normalized) {
-      setNotice("تحقق من رقم الكوبون كما يظهر على شاشة الجائزة.");
+    const cardNumber = parseShortCardNumber(code);
+    if (cardNumber) {
+      void request({ cardNumber }, "quote");
       return;
     }
-    void request(normalized, "quote");
+    const token = couponToken(code);
+    if (!token) {
+      setNotice("أدخل رقم البطاقة من 8 محارف، أو الصق رمز الاستبدال الطويل.");
+      return;
+    }
+    void request({ token }, "quote");
   }
 
   function checkout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!quote) return;
+    if (!quote || !reference) return;
     const form = new FormData(event.currentTarget);
     const receiptNumber = String(form.get("receipt") ?? "").trim();
     if (!receiptNumber) {
@@ -96,7 +103,7 @@ export function RedeemWorkspace() {
       return;
     }
     if (quote.kind === "free_item") {
-      void request(token, "confirm", { receiptNumber });
+      void request(reference, "confirm", { receiptNumber });
       return;
     }
     const checkoutAmounts = redemptionAmounts(String(form.get("purchase") ?? ""));
@@ -104,12 +111,12 @@ export function RedeemWorkspace() {
       setNotice("أدخل قيمة فاتورة الاستبدال بالدينار قبل خصم الكوبون.");
       return;
     }
-    void request(token, amounts ? "confirm" : "quote", { receiptNumber, ...checkoutAmounts });
+    void request(reference, amounts ? "confirm" : "quote", { receiptNumber, ...checkoutAmounts });
   }
 
   function reset() {
     setQuote(undefined);
-    setToken("");
+    setReference(undefined);
     setCode("");
     setCompleted(undefined);
     setAmounts(undefined);
@@ -130,10 +137,10 @@ export function RedeemWorkspace() {
           }}><ScanLine aria-hidden="true" size={42} /> امسح رمز الاستبدال</button>
         )}
         <form className="promotion-panel promotion-fields" onSubmit={verify} autoComplete="off">
-          <label>رقم الكوبون
+          <label>رقم البطاقة أو رمز الاستبدال
             <input className="field" dir="ltr" ref={couponField} required maxLength={128} autoCapitalize="off"
               spellCheck={false} value={code} onChange={event => setCode(event.target.value)}
-              placeholder="أدخل رقم الكوبون" disabled={busy} />
+              placeholder="أدخل رقم البطاقة من 8 محارف" disabled={busy} />
           </label>
           <button className="button button-outline" disabled={busy}>{busy ? "جارٍ التحقق…" : "تحقق من الكوبون"}</button>
         </form>

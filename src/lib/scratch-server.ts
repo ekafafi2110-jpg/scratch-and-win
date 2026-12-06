@@ -32,6 +32,7 @@ type ScratchStatus = {
   status: string;
   open_token?: string;
   redeem_token?: string;
+  card_number?: string;
   image_path?: string | null;
   prize?: {
     kind: "voucher" | "percentage_discount" | "free_item";
@@ -43,7 +44,7 @@ type ScratchStatus = {
 };
 
 async function scratchRpc(
-  name: "scr03_issue" | "scr05_issue" | "scr05b_issue_previous" | "scr05b_issue_previous_date" | "scr05_customer" | "scr05_redeem",
+  name: "scr03_issue" | "scr05_issue" | "scr05b_issue_previous" | "scr05b_issue_previous_date" | "scr05_customer" | "scr05_redeem" | "scr06_redeem_card_number",
   args: Record<string, unknown>,
 ) {
   const { data, error } = await serviceClient().rpc(name, args).single<ScratchStatus>();
@@ -128,9 +129,10 @@ async function prizeImage(image_path: string | null | undefined) {
 export async function redeemCard(input: unknown) {
   const { access } = await requireAccount();
   if (!access.can_redeem) problem(403, "permission_denied");
-  const { token, confirm, receiptNumber, eligibleAmountFils, purchaseNetFils } = redeemInput(input);
-  const { image_path, ...result } = await scratchRpc("scr05_redeem", {
-    ...actorArgs(access), p_token: token, p_confirm: confirm, p_receipt: receiptNumber,
+  const { token, cardNumber, confirm, receiptNumber, eligibleAmountFils, purchaseNetFils } = redeemInput(input);
+  const { image_path, ...result } = await scratchRpc(cardNumber ? "scr06_redeem_card_number" : "scr05_redeem", {
+    ...actorArgs(access), ...(cardNumber ? { p_card_number: cardNumber } : { p_token: token }),
+    p_confirm: confirm, p_receipt: receiptNumber,
     p_eligible_fils: eligibleAmountFils, p_purchase_fils: purchaseNetFils,
   });
   return result.status === "redeemable" ? { ...result, image_url: await prizeImage(image_path) } : result;

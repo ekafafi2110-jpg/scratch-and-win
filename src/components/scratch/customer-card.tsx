@@ -18,6 +18,7 @@ type Card = {
   redeem_expires_at?: string;
   prize?: PrizeDetails;
   redeem_token?: string;
+  card_number?: string;
   qr_data_url?: string;
 };
 
@@ -98,11 +99,11 @@ function CardFlow({ token }: { token: string }) {
     }
   }
 
-  async function save(code: string, qr: string, prize: PrizeDetails, expires: string, tier: Tier) {
+  async function save(code: string, qr: string, prize: PrizeDetails, expires: string, tier: Tier, cardNumber?: string) {
     setSaving(true);
     setNotice("");
     try {
-      await saveCoupon(code, qr, prize, expires, tier);
+      await saveCoupon(code, qr, prize, expires, tier, cardNumber);
     } catch {
       setNotice("تعذر حفظ الصورة. التقط لقطة شاشة للاحتفاظ بالجائزة.");
     } finally {
@@ -135,7 +136,7 @@ function CardFlow({ token }: { token: string }) {
     );
   }
 
-  const { prize, redeem_token: code, qr_data_url: qr, redeem_expires_at: expires, tier } = card;
+  const { prize, redeem_token: code, card_number: cardNumber, qr_data_url: qr, redeem_expires_at: expires, tier } = card;
   if (card.status === "revealed" && prize && code && qr && expires && tier) {
     return (
       <>
@@ -148,14 +149,18 @@ function CardFlow({ token }: { token: string }) {
           <div className="promotion-coupon-details">
             <QrImage src={qr} label="رمز استبدال الجائزة" />
             <div>
-              <h3>رقم الكوبون</h3>
-              <code dir="ltr">{couponNumber(code)}</code>
+              <h3>{cardNumber ? "رقم البطاقة" : "رمز الاستبدال"}</h3>
+              <code dir="ltr" className={cardNumber ? "promotion-card-number" : undefined}>{cardNumber ?? couponNumber(code)}</code>
+              {cardNumber && <details>
+                <summary>رمز الاستبدال الطويل</summary>
+                <p dir="ltr" className="break-all">{couponNumber(code)}</p>
+              </details>}
               <p>صالحة حتى <time dir="ltr" dateTime={expires}>{displayTime(expires)}</time> (عمّان)</p>
             </div>
           </div>
         </section>
-        <p className="promotion-instruction">أبرز الرمز عند زيارتك القادمة. صالح للاستبدال مرة واحدة.</p>
-        <button type="button" className="button promotion-primary" disabled={saving} onClick={() => void save(code, qr, prize, expires, tier)}>
+        <p className="promotion-instruction">أبرز {cardNumber ? "رقم البطاقة أو رمز الاستبدال" : "الرمز"} عند زيارتك القادمة. صالح للاستبدال مرة واحدة.</p>
+        <button type="button" className="button promotion-primary" disabled={saving} onClick={() => void save(code, qr, prize, expires, tier, cardNumber)}>
           <Download aria-hidden="true" size={20} /> {saving ? "جارٍ تجهيز الصورة…" : "احفظ صورة الجائزة"}
         </button>
         <p className="promotion-time">يمكنك أيضًا التقاط لقطة للشاشة. احتفظ بالرمز لنفسك.</p>
