@@ -3,6 +3,12 @@ import { problem } from "./auth/http";
 const uuidPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export const scratchTokenPattern = /^[a-f0-9]{64}$/;
 
+export function parseShortCardNumber(value: unknown) {
+  if (typeof value !== "string") return null;
+  const number = value.trim();
+  return /^[a-f0-9]{8}$/i.test(number) ? number.toUpperCase() : null;
+}
+
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) problem(400, "invalid_input");
   return value as Record<string, unknown>;
@@ -86,8 +92,11 @@ export function redeemInput(value: unknown) {
   if (eligibleAmountFils !== null && purchaseNetFils !== null && eligibleAmountFils > purchaseNetFils) {
     problem(400, "invalid_input");
   }
+  const cardNumber = parseShortCardNumber(input.cardNumber);
+  if (input.cardNumber !== undefined && (!cardNumber || input.token !== undefined)) problem(400, "invalid_input");
+  const reference = cardNumber ? { cardNumber } : { token: token(input.token) };
   return {
-    token: token(input.token),
+    ...reference,
     confirm,
     receiptNumber,
     eligibleAmountFils,

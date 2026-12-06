@@ -45,6 +45,15 @@ describe("scratch request validation", () => {
     expect(() => customerInput({ token: "short", progressBasisPoints: 6000 })).toThrow(HttpProblem);
   });
 
+  it("normalizes short card numbers only for staff redemption", () => {
+    expect(redeemInput({ cardNumber: "  a1b2c3d4 ", action: "quote" }).cardNumber).toBe("A1B2C3D4");
+    for (const cardNumber of ["A1B2 C3D4", "A1B2C3D", "G1B2C3D4", token]) {
+      expect(() => redeemInput({ cardNumber, action: "quote" })).toThrow("invalid_input");
+    }
+    expect(() => redeemInput({ cardNumber: "A1B2C3D4", token, action: "quote" })).toThrow("invalid_input");
+    expect(() => customerInput({ token: "a1b2c3d4" })).toThrow("invalid_input");
+  });
+
   it("requires a receipt only when confirming a redemption", () => {
     expect(redeemInput({ token, action: "quote" }).receiptNumber).toBeNull();
     expect(() => redeemInput({ token, action: "confirm" })).toThrow("receipt_required");

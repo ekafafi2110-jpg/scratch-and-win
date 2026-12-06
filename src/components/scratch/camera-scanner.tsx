@@ -59,8 +59,8 @@ export function CameraScanner({ onScan, onClose }: { onScan: (token: string) => 
         if (stopped) return;
         stop();
         const denied = error instanceof DOMException && ["NotAllowedError", "SecurityError"].includes(error.name);
-        setMessage(denied ? "لم يُسمح باستخدام الكاميرا. أدخل رقم الكوبون يدويًا."
-          : "الكاميرا غير متاحة. أدخل رقم الكوبون يدويًا.");
+        setMessage(denied ? "لم يُسمح باستخدام الكاميرا. أدخل رقم البطاقة يدويًا."
+          : "الكاميرا غير متاحة. أدخل رقم البطاقة يدويًا.");
       }
     }
 

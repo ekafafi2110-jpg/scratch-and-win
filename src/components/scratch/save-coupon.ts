@@ -1,7 +1,7 @@
 import { couponNumber, prizeValue, type PrizeDetails, type Tier } from "@/lib/scratch-presentation";
 import { displayTime } from "@/lib/manager/presentation";
 
-export async function saveCoupon(code: string, qr: string, prize: PrizeDetails, expires: string, tier: Tier) {
+export async function saveCoupon(code: string, qr: string, prize: PrizeDetails, expires: string, tier: Tier, cardNumber?: string) {
   const canvas = document.createElement("canvas");
   canvas.width = 760;
   canvas.height = 850;
@@ -27,11 +27,11 @@ export async function saveCoupon(code: string, qr: string, prize: PrizeDetails, 
   context.imageSmoothingEnabled = false;
   context.drawImage(image, 180, 225, 400, 400);
   context.font = "bold 26px Arial, sans-serif";
-  context.fillText("رقم الكوبون", 380, 672);
-  const lines = couponNumber(code).match(/^(.*?)-(\w{8}-\w{8}-\w{8}-\w{8})$/);
+  context.fillText(cardNumber ? "رقم البطاقة" : "رمز الاستبدال", 380, 672);
+  const lines = !cardNumber && couponNumber(code).match(/^(.*?)-(\w{8}-\w{8}-\w{8}-\w{8})$/);
   context.direction = "ltr";
   context.font = "24px monospace";
-  context.fillText(lines?.[1] ?? couponNumber(code), 380, 710, 660);
+  context.fillText(cardNumber ?? (lines ? lines[1] : couponNumber(code)), 380, 710, 660);
   if (lines) context.fillText(lines[2], 380, 745, 660);
   context.direction = "rtl";
   context.font = "26px Arial, sans-serif";
