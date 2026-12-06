@@ -87,7 +87,7 @@ export function RedeemWorkspace() {
     }
     const token = couponToken(code);
     if (!token) {
-      setNotice("أدخل رقم البطاقة من 8 محارف، أو الصق رمز الاستبدال الطويل.");
+      setNotice("تحقق من رقم البطاقة أو الكوبون وحاول مرة ثانية.");
       return;
     }
     void request({ token }, "quote");
@@ -137,10 +137,10 @@ export function RedeemWorkspace() {
           }}><ScanLine aria-hidden="true" size={42} /> امسح رمز الاستبدال</button>
         )}
         <form className="promotion-panel promotion-fields" onSubmit={verify} autoComplete="off">
-          <label>رقم البطاقة أو رمز الاستبدال
+          <label>رقم البطاقة أو الكوبون
             <input className="field" dir="ltr" ref={couponField} required maxLength={128} autoCapitalize="off"
               spellCheck={false} value={code} onChange={event => setCode(event.target.value)}
-              placeholder="أدخل رقم البطاقة من 8 محارف" disabled={busy} />
+              placeholder="أدخل رقم البطاقة أو الكوبون" disabled={busy} />
           </label>
           <button className="button button-outline" disabled={busy}>{busy ? "جارٍ التحقق…" : "تحقق من الكوبون"}</button>
         </form>
