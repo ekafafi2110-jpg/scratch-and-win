@@ -141,7 +141,7 @@ async function verifyAuth() {
   }
   await manager.call("/manager", 200, { pageTitle: "مساحة المدير" });
   await manager.call("/manager/issue", 200, { pageTitle: "صافي مبلغ الفاتورة" });
-  await manager.call("/manager/redeem", 200, { pageTitle: "رقم البطاقة أو رمز الاستبدال" });
+  await manager.call("/manager/redeem", 200, { pageTitle: "رقم البطاقة أو الكوبون" });
 
   const employee = browser();
   const username = "synthetic-employee";
