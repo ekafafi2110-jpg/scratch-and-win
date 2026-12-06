@@ -288,6 +288,16 @@ label > .field { display: block; margin-top: .3rem; }
 .access-brand { display: flex; justify-content: center; padding-block: 1.15rem 1.55rem; }
 .access-brand .brand-copy strong { font-size: 2.1rem; }
 .access-brand .brand-logo { width: 4.5rem; }
+.access-brand--login {
+  display: grid; direction: rtl; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center; justify-content: stretch; gap: .4rem; padding-inline: clamp(.7rem, 3vw, 1.1rem);
+}
+.access-login-logo { grid-column: 1; grid-row: 1; justify-self: start; max-width: 100%; min-width: 0; }
+.access-brand--login .brand-logo { display: block; width: clamp(3rem, 13vw, 4.5rem); max-width: 100%; }
+.access-login-title {
+  grid-column: 2; grid-row: 1; text-align: center; white-space: nowrap;
+  color: var(--berry); font-size: clamp(1.55rem, 6vw, 2.05rem); font-weight: 900;
+}
 .access-body { padding: 1.3rem clamp(1rem, 5vw, 2.1rem); }
 .access-title, .access-subtitle { justify-content: center; text-align: center; }
 .auth-form { margin-top: 1rem; display: grid; gap: .78rem; }
