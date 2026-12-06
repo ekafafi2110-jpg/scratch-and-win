@@ -150,7 +150,7 @@ function CardFlow({ token }: { token: string }) {
             <QrImage src={qr} label="رمز استبدال الجائزة" />
             <div>
               <h3>{cardNumber ? "رقم البطاقة" : "رمز الاستبدال"}</h3>
-              <code dir="ltr">{cardNumber ?? couponNumber(code)}</code>
+              <code dir="ltr" className={cardNumber ? "promotion-card-number" : undefined}>{cardNumber ?? couponNumber(code)}</code>
               {cardNumber && <details>
                 <summary>رمز الاستبدال الطويل</summary>
                 <p dir="ltr" className="break-all">{couponNumber(code)}</p>
@@ -159,7 +159,7 @@ function CardFlow({ token }: { token: string }) {
             </div>
           </div>
         </section>
-        <p className="promotion-instruction">أبرز الرمز عند زيارتك القادمة. صالح للاستبدال مرة واحدة.</p>
+        <p className="promotion-instruction">أبرز {cardNumber ? "رقم البطاقة أو رمز الاستبدال" : "الرمز"} عند زيارتك القادمة. صالح للاستبدال مرة واحدة.</p>
         <button type="button" className="button promotion-primary" disabled={saving} onClick={() => void save(code, qr, prize, expires, tier, cardNumber)}>
           <Download aria-hidden="true" size={20} /> {saving ? "جارٍ تجهيز الصورة…" : "احفظ صورة الجائزة"}
         </button>

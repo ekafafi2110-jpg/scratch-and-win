@@ -30,7 +30,7 @@ export async function saveCoupon(code: string, qr: string, prize: PrizeDetails, 
   context.fillText(cardNumber ? "رقم البطاقة" : "رمز الاستبدال", 380, 672);
   const lines = !cardNumber && couponNumber(code).match(/^(.*?)-(\w{8}-\w{8}-\w{8}-\w{8})$/);
   context.direction = "ltr";
-  context.font = "24px monospace";
+  context.font = cardNumber ? "bold 36px monospace" : "24px monospace";
   context.fillText(cardNumber ?? (lines ? lines[1] : couponNumber(code)), 380, 710, 660);
   if (lines) context.fillText(lines[2], 380, 745, 660);
   context.direction = "rtl";
