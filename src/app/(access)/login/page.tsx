@@ -6,7 +6,7 @@ export const metadata = { title: "تسجيل الدخول | اكشط واربح"
 
 export default function LoginPage() {
   return (
-    <AccessShell gift>
+    <AccessShell gift loginBrand>
       <h1 className="access-title"><LockKeyhole aria-hidden="true" /> تسجيل الدخول</h1>
       <p className="access-subtitle">الدخول الموحد للنظام</p>
       <AuthForm mode="login" />
