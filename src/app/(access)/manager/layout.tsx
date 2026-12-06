@@ -12,7 +12,8 @@ export default async function ManagerLayout({ children }: { children: ReactNode 
       <a className="skip-link" href="#main-content">انتقل إلى المحتوى</a>
       <header className="brand-header manager-header">
         <div className="manager-header-inner">
-          <Link className="brand-link" href="/manager" aria-label="لوحة التحكم"><Brand /></Link>
+          <Link className="brand-link" href="/manager" aria-label="لوحة التحكم"><Brand logoOnly /></Link>
+          <strong className="manager-brand-title">اكشط واربح</strong>
           <ManagerNavigation />
           <div className="header-actions">
             <div className="desktop-logout"><AuthForm mode="logout" /></div>
