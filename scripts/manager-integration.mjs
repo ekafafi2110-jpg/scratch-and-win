@@ -25,6 +25,10 @@ export async function verifyManager({ admin, actor, manager, managerDb, employee
   await save(employee, 403, initial);
   await employee.call("/manager/campaigns", 307, { redirectTo: "/employee" });
   await employee.call(exportPath, 403);
+  await employee.call("/api/manager/ledger", 403);
+  await anonymous.call("/api/manager/ledger", 401);
+  const invalidLedger = await manager.call("/api/manager/ledger?period=range&from=2026-03-03&to=2026-03-01", 400);
+  assert.equal(invalidLedger.error, "invalid_date_range");
   await anonymous.call("/manager/ledger", 307, { redirectTo: "/login" });
   await manager.call("/manager/staff", 200, { pageTitle: "إدارة الموظفين" });
   await manager.call("/manager/campaigns", 200, { pageTitle: "الحملات" });

@@ -425,3 +425,12 @@ label > .field { display: block; margin-top: .3rem; }
 .switch-row input[role="switch"]:checked::before { transform: translateX(-1.1rem); }
 .switch-row input[role="switch"]:focus-visible { outline: 3px solid #d7a6bd; outline-offset: 2px; }
 .switch-row input[role="switch"]:disabled { cursor: not-allowed; opacity: .6; }
+
+.ledger-filter-panel { margin-block-end: .75rem; }
+.ledger-filter-panel .ledger-scope { width: 100%; }
+.ledger-filter-panel .ledger-scope label { min-width: 0; }
+.ledger-message { display: grid; justify-items: start; gap: .55rem; }
+@media (max-width: 659px) {
+  .ledger-filter-panel .ledger-scope { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ledger-filter-panel .ledger-scope label:first-child { grid-column: 1 / -1; }
+}

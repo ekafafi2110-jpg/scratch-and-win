@@ -1,27 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Download, Search } from "lucide-react";
 import { issueClasses, ledgerStatuses, type ledgerFilters } from "@/lib/manager/report";
 import { managerResponse, messageOf } from "./request";
 
-export function LedgerFilters({ filters, campaigns }: {
+export function LedgerFilters({ filters, campaigns, onApply }: {
   filters: ReturnType<typeof ledgerFilters>;
   campaigns: { id: string; name: string }[];
+  onApply: (params: URLSearchParams) => void;
 }) {
   const [period, setPeriod] = useState(filters.period);
+  const form = useRef<HTMLFormElement>(null);
+  function apply(range = period) {
+    if (!form.current) return;
+    const query = new URLSearchParams();
+    for (const [key, value] of new FormData(form.current)) if (typeof value === "string") query.set(key, value);
+    query.set("period", range ? "range" : "today");
+    if (range && !period) {
+      query.set("from", filters.from);
+      query.set("to", filters.to);
+    }
+    onApply(query);
+  }
+
   return (
-    <form action="/manager/ledger" className="ledger-filters">
+    <form ref={form} action="/manager/ledger" className="ledger-filters" onSubmit={event => {
+      event.preventDefault();
+      apply();
+    }} onChange={event => {
+      if (event.target instanceof HTMLSelectElement ||
+        (event.target instanceof HTMLInputElement && event.target.type === "date")) apply();
+    }}>
       <input type="hidden" name="mode" value={filters.mode} />
-      <div className="segmented period-tabs" role="group" aria-label="الفترة">
-        <button type="button" aria-pressed={!period} onClick={() => setPeriod(false)}>اليوم</button>
-        <button type="button" aria-pressed={period} onClick={() => setPeriod(true)}>تحديد فترة</button>
-      </div>
-      <input type="hidden" name="period" value={period ? "range" : "today"} />
-      {period && <div className="date-fields">
-        <label>من <input type="date" lang="en-GB" name="from" className="field" defaultValue={filters.from} required /></label>
-        <label>إلى <input type="date" lang="en-GB" name="to" className="field" defaultValue={filters.to} required /></label>
-      </div>}
       <div className="ledger-scope filter-form">
         <label>الحملة <select name="campaign" className="field" defaultValue={filters.campaign ?? ""}>
           <option value="">الكل</option>
@@ -36,6 +47,15 @@ export function LedgerFilters({ filters, campaigns }: {
           {Object.entries(issueClasses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
       </div>
+      <div className="segmented period-tabs" role="group" aria-label="الفترة">
+        <button type="button" aria-pressed={!period} onClick={() => { if (period) { setPeriod(false); apply(false); } }}>اليوم</button>
+        <button type="button" aria-pressed={period} onClick={() => { if (!period) { setPeriod(true); apply(true); } }}>تحديد فترة</button>
+      </div>
+      <input type="hidden" name="period" value={period ? "range" : "today"} />
+      {period && <div className="date-fields">
+        <label>من <input type="date" lang="en-GB" name="from" className="field" defaultValue={filters.from} required /></label>
+        <label>إلى <input type="date" lang="en-GB" name="to" className="field" defaultValue={filters.to} required /></label>
+      </div>}
       <label className="search-control"><span className="sr-only">ابحث برقم البطاقة أو الفاتورة أو اسم الموظف</span>
         <Search size={19} aria-hidden="true" />
         <input className="field" type="search" name="q" defaultValue={filters.search}
