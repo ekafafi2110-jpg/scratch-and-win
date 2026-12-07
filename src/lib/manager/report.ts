@@ -62,3 +62,18 @@ export function ledgerFilters(params: URLSearchParams) {
     ? requestedPage : 1;
   return { mode, from, to, search, page, period, valid, campaign, status, issueClass };
 }
+
+export function ledgerQuery(filters: ReturnType<typeof ledgerFilters>) {
+  const query = new URLSearchParams({ mode: filters.mode });
+  if (filters.period) {
+    query.set("period", "range");
+    query.set("from", filters.from);
+    query.set("to", filters.to);
+  }
+  if (filters.campaign) query.set("campaign", filters.campaign);
+  if (filters.status) query.set("status", filters.status);
+  if (filters.issueClass) query.set("issue", filters.issueClass);
+  if (filters.search) query.set("q", filters.search);
+  if (filters.page > 1) query.set("page", String(filters.page));
+  return query;
+}

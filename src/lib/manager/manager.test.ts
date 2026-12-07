@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { campaignStatus, canPublish, currentCampaign, newDraft, parseDraft, parseSettings, type Campaign, type CampaignDraft, type Prize } from "./campaign";
 import { campaignPeriod, decimalUnits, displayDate, displayPercent, localToday, money, parseHours, showHours } from "./presentation";
-import { ledgerFilters } from "./report";
+import { ledgerFilters, ledgerQuery } from "./report";
 
 const voucher: Prize = {
   id: "11111111-1111-1111-1111-111111111111",
@@ -91,6 +91,16 @@ describe("manager input formatting", () => {
     expect(ledgerFilters(new URLSearchParams("period=range&from=2026-03-01&to=2026-03-01&mode=redemptions&q=INV"))).toMatchObject({
       from: "2026-03-01", to: "2026-03-01", mode: "redemptions", search: "INV", valid: true,
     });
+  });
+
+  it("keeps applied filters across ledger navigation and resets pagination for export", () => {
+    const filters = ledgerFilters(new URLSearchParams({
+      campaign: "05b00000-0000-0000-0000-000000000004", status: "redeemed", issue: "ordinary",
+      period: "range", from: "2026-03-01", to: "2026-03-03", q: " INV-42 ", page: "3",
+    }));
+    const next = { ...filters, mode: "redemptions" as const };
+    expect(ledgerFilters(ledgerQuery(next))).toEqual(next);
+    expect(ledgerFilters(ledgerQuery({ ...next, page: 1 }))).toEqual({ ...next, page: 1 });
   });
 });
 

@@ -384,6 +384,11 @@ async function verifyReporting({ managerDb, issuer, employee, campaign, purchase
     period: "range", from: filters.p_from, to: filters.p_to, asOf: ledger.asOf,
   });
   await issuer.call(`/manager/ledger?${query}`, 200, { pageTitle: "PREVIOUS-EXCEPTIONAL-RACE" });
+  const asyncLedger = await issuer.call(`/api/manager/ledger?${query}`, 200);
+  assert.equal(asyncLedger.filters.search, filters.p_search);
+  assert.equal(asyncLedger.ledger.amountFils, ledger.amountFils);
+  assert.equal(asyncLedger.ledger.count, ledger.count);
+  assert.deepEqual(asyncLedger.ledger.rows.map(row => row.id), ledger.rows.map(row => row.id));
   await employee.call(`/api/manager/ledger/export?${query}`, 403);
   const xlsx = unzipSync(await issuer.call(`/api/manager/ledger/export?${query}`, 200, { xlsx: true }));
   const worksheet = strFromU8(xlsx["xl/worksheets/sheet1.xml"]);
