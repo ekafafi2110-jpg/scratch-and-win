@@ -182,10 +182,13 @@ label > .field { display: block; margin-top: .3rem; }
   border: 1px solid #c99eb4; border-radius: 1rem; background: #f7eaf1;
 }
 #inventory .campaign-stock + .campaign-stock { margin-block-start: 1.15rem; }
-#inventory .campaign-stock > h3 {
-  margin: 0 0 .7rem; padding: .56rem .7rem; border-radius: .68rem;
-  background: #691136; color: #fff; font-size: .97rem; font-weight: 800;
-  line-height: 1.4; overflow-wrap: anywhere;
+#inventory .campaign-stock-heading {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: .5rem; margin-block-end: .7rem; padding: .56rem .7rem; border-radius: .68rem;
+  background: #691136; color: #fff;
+}
+#inventory .campaign-stock-heading h3 {
+  margin: 0; font-size: .97rem; font-weight: 800; line-height: 1.4; overflow-wrap: anywhere;
 }
 #inventory .stock-card { margin: 0; border-color: var(--stock-border); }
 #inventory .stock-card + .stock-card { margin-block-start: .7rem; }

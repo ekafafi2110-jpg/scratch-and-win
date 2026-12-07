@@ -3,7 +3,7 @@ import { Activity, BellRing, CircleX, Clock3, Gauge, Gift, Ticket } from "lucide
 import { displayDate, displayNumber, displayPercent } from "@/lib/manager/presentation";
 import { CampaignPicker } from "@/components/manager/campaign-picker";
 import { PageHeading } from "@/components/manager/page-heading";
-import { tierNames } from "@/lib/manager/campaign";
+import { campaignStatus, tierNames } from "@/lib/manager/campaign";
 import { getCampaigns, getDashboardInventory, getDashboardStats, pageManager } from "@/lib/manager/server";
 
 export const metadata = { title: "لوحة التحكم | مساحة المدير" };
@@ -44,7 +44,10 @@ export default async function ManagerDashboard({ searchParams }: { searchParams:
             <div className="section-heading"><BellRing size={20} aria-hidden="true" /><h2>تنبيهات المخزون</h2></div>
             {inventories.map(({ campaign: itemCampaign, stock, alerts }) => (
               <section key={itemCampaign.id} className="campaign-stock" aria-label={itemCampaign.name}>
-                <h3>{itemCampaign.name}</h3>
+                <header className="campaign-stock-heading">
+                  <h3>{itemCampaign.name}</h3>
+                  <span className="badge badge-issued">{campaignStatus(itemCampaign)}</span>
+                </header>
                 {stock.length === 0 && <p className="panel-note">يظهر المخزون بعد اعتماد توزيع الجوائز.</p>}
                 {stock.map(item => {
                   const levels = alerts.filter(alert => alert.tier === item.tier).map(alert => alert.kind);
