@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Download, Search } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { Download, Search, SlidersHorizontal } from "lucide-react";
 import { issueClasses, ledgerStatuses, type ledgerFilters } from "@/lib/manager/report";
 import { managerResponse, messageOf } from "./request";
 
@@ -11,6 +11,9 @@ export function LedgerFilters({ filters, campaigns, onApply }: {
   onApply: (params: URLSearchParams) => void;
 }) {
   const [period, setPeriod] = useState(filters.period);
+  const [expanded, setExpanded] = useState(!filters.valid);
+  const advancedId = useId();
+  const advancedCount = Number(Boolean(filters.status)) + Number(Boolean(filters.issueClass)) + Number(period);
   const form = useRef<HTMLFormElement>(null);
   function apply(range = period) {
     if (!form.current) return;
@@ -33,29 +36,40 @@ export function LedgerFilters({ filters, campaigns, onApply }: {
         (event.target instanceof HTMLInputElement && event.target.type === "date")) apply();
     }}>
       <input type="hidden" name="mode" value={filters.mode} />
-      <div className="ledger-scope filter-form">
+      <div className="ledger-scope">
         <label>الحملة <select name="campaign" className="field" defaultValue={filters.campaign ?? ""}>
           <option value="">الكل</option>
           {campaigns.map(campaign => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}
         </select></label>
-        <label>حالة البطاقة <select name="status" className="field" defaultValue={filters.status ?? ""}>
-          <option value="">الكل</option>
-          {Object.entries(ledgerStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select></label>
-        <label>نوع الإصدار <select name="issue" className="field" defaultValue={filters.issueClass ?? ""}>
-          <option value="">الكل</option>
-          {Object.entries(issueClasses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select></label>
+        <button type="button" className="button button-quiet ledger-filter-toggle"
+          aria-expanded={expanded} aria-controls={advancedId} onClick={() => setExpanded(open => !open)}>
+          <SlidersHorizontal size={18} aria-hidden="true" /> فلترة
+          {advancedCount > 0 && <span className="ledger-filter-count">
+            <span className="sr-only">عدد الفلاتر المطبّقة: </span><bdi>{advancedCount}</bdi>
+          </span>}
+        </button>
       </div>
-      <div className="segmented period-tabs" role="group" aria-label="الفترة">
-        <button type="button" aria-pressed={!period} onClick={() => { if (period) { setPeriod(false); apply(false); } }}>اليوم</button>
-        <button type="button" aria-pressed={period} onClick={() => { if (!period) { setPeriod(true); apply(true); } }}>تحديد فترة</button>
+      <div id={advancedId} className="ledger-advanced" hidden={!expanded} onInvalidCapture={() => setExpanded(true)}>
+        <div className="ledger-advanced-fields">
+          <label>حالة البطاقة <select name="status" className="field" defaultValue={filters.status ?? ""}>
+            <option value="">الكل</option>
+            {Object.entries(ledgerStatuses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select></label>
+          <label>نوع الإصدار <select name="issue" className="field" defaultValue={filters.issueClass ?? ""}>
+            <option value="">الكل</option>
+            {Object.entries(issueClasses).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select></label>
+        </div>
+        <div className="segmented period-tabs" role="group" aria-label="الفترة">
+          <button type="button" aria-pressed={!period} onClick={() => { if (period) { setPeriod(false); apply(false); } }}>اليوم</button>
+          <button type="button" aria-pressed={period} onClick={() => { if (!period) { setPeriod(true); apply(true); } }}>تحديد فترة</button>
+        </div>
+        <input type="hidden" name="period" value={period ? "range" : "today"} />
+        {period && <div className="date-fields">
+          <label>من <input type="date" lang="en-GB" name="from" className="field" defaultValue={filters.from} required /></label>
+          <label>إلى <input type="date" lang="en-GB" name="to" className="field" defaultValue={filters.to} required /></label>
+        </div>}
       </div>
-      <input type="hidden" name="period" value={period ? "range" : "today"} />
-      {period && <div className="date-fields">
-        <label>من <input type="date" lang="en-GB" name="from" className="field" defaultValue={filters.from} required /></label>
-        <label>إلى <input type="date" lang="en-GB" name="to" className="field" defaultValue={filters.to} required /></label>
-      </div>}
       <label className="search-control"><span className="sr-only">ابحث برقم البطاقة أو الفاتورة أو اسم الموظف</span>
         <Search size={19} aria-hidden="true" />
         <input className="field" type="search" name="q" defaultValue={filters.search}
