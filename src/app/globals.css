@@ -175,6 +175,31 @@ label > .field { display: block; margin-top: .3rem; }
 .stock-card-body .badge { justify-self: start; }
 .stock-standard { background: #eeedf3; color: #422d53; }
 .stock-premium { background: #fff0d4; color: #654310; }
+
+/* Dashboard inventory: visually separate campaigns, then distinguish their tiers. */
+#inventory .campaign-stock {
+  min-width: 0; margin-block-start: .8rem; padding: .65rem;
+  border: 1px solid #c99eb4; border-radius: 1rem; background: #f7eaf1;
+}
+#inventory .campaign-stock + .campaign-stock { margin-block-start: 1.15rem; }
+#inventory .campaign-stock > h3 {
+  margin: 0 0 .7rem; padding: .56rem .7rem; border-radius: .68rem;
+  background: #691136; color: #fff; font-size: .97rem; font-weight: 800;
+  line-height: 1.4; overflow-wrap: anywhere;
+}
+#inventory .stock-card { margin: 0; border-color: var(--stock-border); }
+#inventory .stock-card + .stock-card { margin-block-start: .7rem; }
+#inventory .stock-standard {
+  --stock-border: #8c9ab1; --stock-surface: #f2f5fa; --stock-ink: #273952;
+  background: #d8e2f0; color: var(--stock-ink);
+}
+#inventory .stock-premium {
+  --stock-border: #ae8642; --stock-surface: #fff7e6; --stock-ink: #563707;
+  background: #f4d696; color: var(--stock-ink);
+}
+#inventory .stock-card-heading { border-block-end: 1px solid var(--stock-border); }
+#inventory .stock-card-body { background: var(--stock-surface); }
+#inventory .stock-counts dt { color: var(--stock-ink); }
 .activity-list { display: grid; gap: .35rem; }
 .activity-list li { display: grid; grid-template-columns: 4rem minmax(0, 1fr) 2.5rem; gap: .65rem; align-items: center; font-size: .87rem; }
 .activity-list b { text-align: center; }
