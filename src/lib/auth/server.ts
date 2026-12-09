@@ -1,5 +1,7 @@
 import "server-only";
 
+import { cache } from "react";
+
 import { createServerClient, type CookieMethodsServer } from "@supabase/ssr";
 import { createClient, isAuthApiError, isAuthSessionMissingError, type SupabaseClient } from "@supabase/supabase-js";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -106,6 +108,10 @@ export async function requireManager(cookieMethods?: CookieMethodsServer) {
   return account;
 }
 
+// Share the authenticated manager only within the current React server render.
+// Proxy and API requests still perform their own fresh authorization.
+export const requirePageManager = cache(async () => requireManager(await pageCookies()));
+
 function sessionInfo(access: Access) {
   return {
     userId: access.user_id,
@@ -201,8 +207,17 @@ export type Employee = {
   staff_permissions: { can_issue: boolean; can_redeem: boolean } | null;
 };
 
-export async function listStaff(cookieMethods?: CookieMethodsServer) {
-  const { client } = await requireManager(cookieMethods);
+export async function listStaff() {
+  const { client } = await requireManager();
+  return readStaff(client);
+}
+
+export async function listStaffForPage() {
+  const { client } = await requirePageManager();
+  return readStaff(client);
+}
+
+async function readStaff(client: SupabaseClient) {
   const employees: Employee[] = [];
   for (let start = 0; ; start += 500) {
     const { data, error } = await client.from("profiles")
