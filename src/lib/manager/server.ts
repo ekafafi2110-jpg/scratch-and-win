@@ -1,23 +1,22 @@
 import "server-only";
 
-import { cache } from "react";
 import { redirect } from "next/navigation";
 import { notFound } from "next/navigation";
-import { actorArgs, pageCookies, requireManager, serviceClient } from "@/lib/auth/server";
+import { actorArgs, requireManager, requirePageManager, serviceClient } from "@/lib/auth/server";
 import { HttpProblem, problem } from "@/lib/auth/http";
 import { isAccountId } from "@/lib/auth/inputs";
 import { canPublish, newDraft, parseDraft, parseSettings, textValue, type Campaign, type CampaignDraft, type CampaignWorkspace,
   type Settings, type Tier } from "./campaign";
 import type { Ledger, ledgerFilters } from "./report";
 
-export const pageManager = cache(async () => {
+export async function pageManager() {
   try {
-    return await requireManager(await pageCookies());
+    return await requirePageManager();
   } catch (error) {
     if (error instanceof HttpProblem && (error.status === 401 || error.status === 403)) redirect("/");
     throw error;
   }
-});
+}
 
 export type ManagerClient = Awaited<ReturnType<typeof requireManager>>["client"];
 type PurchaseStats = {
