@@ -2,7 +2,7 @@ import type { CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { authDestination } from "@/lib/auth/destination";
 import { HttpProblem } from "@/lib/auth/http";
-import { authCookieName, session } from "@/lib/auth/server";
+import { authCookieName, managerNavigationSession, session } from "@/lib/auth/server";
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -20,7 +20,8 @@ export async function proxy(request: NextRequest) {
     name === authCookieName || name.startsWith(`${authCookieName}.`)
   )) {
     try {
-      destination = authDestination(await session({
+      const readSession = pathname === "/manager" || pathname.startsWith("/manager/") ? managerNavigationSession : session;
+      destination = authDestination(await readSession({
         getAll: () => request.cookies.getAll(),
         setAll: (cookies) => {
           for (const cookie of cookies) {

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useRef } from "react";
 import { Gauge, History, Menu, QrCode, ScanLine, Settings2, Ticket, UsersRound } from "lucide-react";
 import { AuthForm } from "../auth-form";
+import { useCashierNavigation } from "./cashier-navigation";
 
 const links = [
   { url: "/manager", label: "لوحة التحكم", icon: Gauge },
@@ -17,11 +18,14 @@ const links = [
 ];
 
 export function ManagerNavigation() {
-  const path = usePathname();
+  const pathname = usePathname();
+  const navigation = useCashierNavigation();
+  const path = navigation?.path ?? pathname;
   const menu = useRef<HTMLDetailsElement>(null);
   const items = links.map(({ url, label, icon: Icon }) => (
     <Link key={url} href={url} aria-current={path === url ? "page" : undefined}
-      onClick={() => menu.current?.removeAttribute("open")}>
+      onClick={() => menu.current?.removeAttribute("open")}
+      onNavigate={event => { if (navigation?.openForm(url)) event.preventDefault(); }}>
       <Icon size={18} aria-hidden="true" /> {label}
     </Link>
   ));

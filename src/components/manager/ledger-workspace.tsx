@@ -10,10 +10,8 @@ import { isExceptional, issueKindLabel, ledgerFilters, ledgerQuery, pageSize, ty
 import { shortCardNumber } from "@/lib/scratch-presentation";
 
 type Filters = ReturnType<typeof ledgerFilters>;
-type View = { filters: Filters } & (
-  | { state: "ready"; ledger: Ledger }
-  | { state: "invalid" | "loading" | "failed" }
-);
+type ReadyView = { state: "ready"; filters: Filters; ledger: Ledger; loadedThrough: number; more?: "loading" | "failed" };
+type View = ReadyView | { filters: Filters; state: "invalid" | "loading" | "failed" };
 
 function ledgerURL(params: URLSearchParams) {
   return `/manager/ledger?${params}`;
@@ -26,7 +24,7 @@ export function LedgerWorkspace({ campaigns, initialFilters, initialLedger, init
   initialQuery: string;
 }) {
   const [view, setView] = useState<View>(() => initialLedger
-    ? { filters: initialFilters, state: "ready", ledger: initialLedger }
+    ? { filters: initialFilters, state: "ready", ledger: initialLedger, loadedThrough: initialFilters.page }
     : { filters: initialFilters, state: initialFilters.valid ? "failed" : "invalid" });
   const [formVersion, setFormVersion] = useState(0);
   const [activeQuery, setActiveQuery] = useState(initialQuery);
@@ -35,7 +33,7 @@ export function LedgerWorkspace({ campaigns, initialFilters, initialLedger, init
   const { filters } = view;
   const isGrant = filters.mode === "issues";
   const ledger = view.state === "ready" ? view.ledger : null;
-  const pages = ledger ? Math.max(1, Math.ceil(ledger.count / pageSize)) : 1;
+  const hasMore = view.state === "ready" && view.loadedThrough * pageSize < view.ledger.count;
 
   const load = useCallback((params: URLSearchParams, push = true, retry = false) => {
     const next = ledgerFilters(params);
@@ -62,7 +60,7 @@ export function LedgerWorkspace({ campaigns, initialFilters, initialLedger, init
         const response = await fetch(`/api/manager/ledger?${query}`, { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error("Ledger request failed");
         const result: { filters: Filters; ledger: Ledger } = await response.json();
-        if (pending.current === controller) setView({ ...result, state: "ready" });
+        if (pending.current === controller) setView({ ...result, state: "ready", loadedThrough: result.filters.page });
       } catch {
         if (!controller.signal.aborted && pending.current === controller) setView({ state: "failed", filters: next });
       } finally {
@@ -70,6 +68,35 @@ export function LedgerWorkspace({ campaigns, initialFilters, initialLedger, init
       }
     })();
   }, []);
+
+  async function loadMore() {
+    if (view.state !== "ready" || !hasMore || pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    const nextPage = view.loadedThrough + 1;
+    // Keep the same date bounds and ledger timestamp across every appended batch.
+    const query = ledgerQuery({ ...view.filters, page: nextPage, period: true });
+    query.set("asOf", view.ledger.asOf);
+    setView({ ...view, more: "loading" });
+
+    try {
+      const response = await fetch(`/api/manager/ledger?${query}`, { cache: "no-store", signal: controller.signal });
+      if (!response.ok) throw new Error("Ledger request failed");
+      const { ledger: next }: { ledger: Ledger } = await response.json();
+      if (pending.current !== controller) return;
+      if (next.asOf !== view.ledger.asOf || next.count !== view.ledger.count) throw new Error("Ledger snapshot changed");
+      const known = new Set(view.ledger.rows.map(row => row.id));
+      const additions = next.rows.filter(row => !known.has(row.id));
+      setView({
+        ...view, loadedThrough: nextPage, more: undefined,
+        ledger: { ...view.ledger, rows: [...view.ledger.rows, ...additions] },
+      });
+    } catch {
+      if (!controller.signal.aborted && pending.current === controller) setView({ ...view, more: "failed" });
+    } finally {
+      if (pending.current === controller) pending.current = null;
+    }
+  }
 
   useEffect(() => {
     function restore() {
@@ -89,11 +116,10 @@ export function LedgerWorkspace({ campaigns, initialFilters, initialLedger, init
     load(new URL(event.currentTarget.href).searchParams);
   }
 
-  function href(change: { mode?: Filters["mode"]; page?: number }) {
+  function href(mode: Filters["mode"]) {
     const query = new URLSearchParams(activeQuery);
-    if (change.mode) query.set("mode", change.mode);
+    query.set("mode", mode);
     query.delete("page");
-    if (change.page && change.page > 1) query.set("page", String(change.page));
     return ledgerURL(query);
   }
 
@@ -106,8 +132,8 @@ export function LedgerWorkspace({ campaigns, initialFilters, initialLedger, init
         <LedgerFilters key={formVersion} filters={filters} campaigns={campaigns} onApply={load} />
       </div>
       <nav className="segmented ledger-tabs" aria-label="نوع السجل">
-        <Link href={href({ mode: "issues" })} onClick={navigate} prefetch={false} aria-current={isGrant ? "page" : undefined}>سجل المنح</Link>
-        <Link href={href({ mode: "redemptions" })} onClick={navigate} prefetch={false} aria-current={isGrant ? undefined : "page"}>سجل الاستبدال</Link>
+        <Link href={href("issues")} onClick={navigate} prefetch={false} aria-current={isGrant ? "page" : undefined}>سجل المنح</Link>
+        <Link href={href("redemptions")} onClick={navigate} prefetch={false} aria-current={isGrant ? undefined : "page"}>سجل الاستبدال</Link>
       </nav>
       {view.state === "loading" && <p className="panel ledger-message" role="status">جارٍ تحميل السجل…</p>}
       <div aria-busy={view.state === "loading"}>
@@ -136,11 +162,14 @@ export function LedgerWorkspace({ campaigns, initialFilters, initialLedger, init
               <LedgerTable rows={ledger.rows} isGrant={isGrant} />
               <LedgerStatement rows={ledger.rows} isGrant={isGrant} />
             </>}
-            {pages > 1 && <nav className="pager" aria-label="صفحات كشف الحساب">
-              {filters.page > 1 && <Link className="button button-quiet" href={href({ page: Math.min(pages, filters.page - 1) })} onClick={navigate} prefetch={false}>السابق</Link>}
-              <span>{filters.page} من {pages}</span>
-              {filters.page < pages && <Link className="button button-quiet" href={href({ page: filters.page + 1 })} onClick={navigate} prefetch={false}>التالي</Link>}
-            </nav>}
+            {view.state === "ready" && ledger.rows.length > 0 && <div className="pager">
+              <span className="panel-note" role="status">المعروض {displayNumber(ledger.rows.length)} من {displayNumber(ledger.count)}</span>
+              {hasMore && <button type="button" className="button button-outline" aria-disabled={view.more === "loading"}
+                onClick={() => { void loadMore(); }}>
+                {view.more === "loading" ? "جارٍ تحميل الدفعة التالية…" : `تحميل الـ${pageSize} التالية`}
+              </button>}
+              {view.more === "failed" && <p className="notice notice-error" role="alert">تعذّر تحميل الدفعة التالية. حاول مرة ثانية.</p>}
+            </div>}
           </section>
         </>}
       </div>
