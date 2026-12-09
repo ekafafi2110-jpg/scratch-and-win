@@ -35,6 +35,10 @@ export const issueKindLabel = (kind: IssueKind = "ordinary") => issueKinds[kind]
 export type Ledger = { count: number; amountFils: number; rows: LedgerRow[]; asOf: string };
 export const pageSize = 20;
 
+export function validLedgerSnapshot(asOf: string | undefined) {
+  return !asOf || (/^\d{4}-\d{2}-\d{2}T/.test(asOf) && Date.parse(asOf) <= Date.now());
+}
+
 function isDate(value: string | null): value is string {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < "0001-01-01") return false;
   const date = new Date(value);

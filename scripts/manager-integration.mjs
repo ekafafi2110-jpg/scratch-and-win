@@ -102,6 +102,20 @@ export async function verifyManager({ admin, actor, manager, managerDb, employee
     assert.equal(error?.code, "55000");
   } });
   await manager.call(`/manager?campaign=${batch.campaign_id}`, 200, { pageTitle: "تنبيهات المخزون" });
+  // Test the real PostgREST relationship on both an active and a cancelled campaign.
+  const allCampaigns = await manager.call("/manager", 200, { pageTitle: content.settings.name });
+  assert.ok(allCampaigns.includes('aria-label="حملة بديلة"'));
+  const filtered = await manager.call(`/manager?campaign=${batch.campaign_id}`, 200, { pageTitle: "تنبيهات المخزون" });
+  assert.ok(!filtered.includes('aria-label="حملة بديلة"'));
+  for (const published of [batch, activeReplacement]) {
+    const embedded = await managerDb.from("campaigns").select("campaign_versions(id)")
+      .eq("id", published.campaign_id).order("version", { ascending: false, referencedTable: "campaign_versions" })
+      .limit(1, { referencedTable: "campaign_versions" }).single();
+    assert.ifError(embedded.error);
+    assert.deepEqual(embedded.data.campaign_versions, [{ id: published.version_id }]);
+  }
+  await employee.call("/manager", 307, { redirectTo: "/employee" });
+  await anonymous.call("/manager", 307, { redirectTo: "/login" });
   await manager.call(`/manager/campaigns?campaign=${batch.campaign_id}`, 200, { pageTitle: content.settings.name });
   await manager.call("/manager/ledger?mode=redemptions&q=FLOW-CHECKOUT", 200, { pageTitle: "FLOW-CHECKOUT" });
   await manager.call(`${exportPath}?mode=redemptions&q=FLOW-CHECKOUT`, 200, { xlsx: true });

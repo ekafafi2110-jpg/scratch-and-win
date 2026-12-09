@@ -4,7 +4,7 @@ import { requireManager } from "@/lib/auth/server";
 import { HttpProblem, problem } from "@/lib/auth/http";
 import { getLedger } from "@/lib/manager/server";
 import { cardStates, displayDate, displayTime } from "@/lib/manager/presentation";
-import { issueKindLabel, ledgerFilters, type LedgerRow } from "@/lib/manager/report";
+import { issueKindLabel, ledgerFilters, validLedgerSnapshot, type LedgerRow } from "@/lib/manager/report";
 
 const maxRows = 25_000;
 const batchSize = 1000;
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const filters = ledgerFilters(params);
     const asOf = params.get("asOf") ?? undefined;
-    if (asOf && (!/^\d{4}-\d{2}-\d{2}T/.test(asOf) || !Number.isFinite(Date.parse(asOf)) || Date.parse(asOf) > Date.now())) {
+    if (!validLedgerSnapshot(asOf)) {
       problem(400, "invalid_date_range");
     }
     if (!filters.valid) problem(400, "invalid_date_range");
