@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { campaignStatus, canPublish, currentCampaign, newDraft, parseDraft, parseSettings, type Campaign, type CampaignDraft, type Prize } from "./campaign";
 import { campaignPeriod, decimalUnits, displayDate, displayPercent, localToday, money, parseHours, showHours } from "./presentation";
-import { ledgerFilters, ledgerQuery } from "./report";
+import { ledgerFilters, ledgerQuery, pageSize, validLedgerSnapshot } from "./report";
 
 const voucher: Prize = {
   id: "11111111-1111-1111-1111-111111111111",
@@ -136,5 +136,16 @@ describe("campaign schedule and display", () => {
     expect(campaignPeriod(start, "2026-12-02T12:15:00Z"))
       .toBe("من 02/12/2026 00:05 إلى 02/12/2026 15:15 (بتوقيت عمّان)");
     expect(campaignPeriod(start, null)).toBe("من 02/12/2026 00:05 إلى أجل مفتوح (بتوقيت عمّان)");
+  });
+});
+
+describe("ledger batch snapshots", () => {
+  it("keeps the batch size at twenty and validates the optional snapshot for paging and export", () => {
+    expect(pageSize).toBe(20);
+    expect(validLedgerSnapshot(undefined)).toBe(true);
+    expect(validLedgerSnapshot(new Date(Date.now() - 60_000).toISOString())).toBe(true);
+    expect(validLedgerSnapshot(new Date(Date.now() + 60_000).toISOString())).toBe(false);
+    expect(validLedgerSnapshot("2026-12-01")).toBe(false);
+    expect(validLedgerSnapshot("2026-12-01Tinvalid")).toBe(false);
   });
 });
