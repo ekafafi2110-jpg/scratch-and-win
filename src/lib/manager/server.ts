@@ -43,11 +43,26 @@ type Stock = {
 type ActiveSettings = Omit<Settings, "name" | "startsAt" | "endsAt"> & { policyId: number | null };
 type Alert = { tier: Tier; kind: "stock_warning" | "stock_critical" | "stock_exhausted" };
 
+const campaignFields = "id,name,starts_at,ends_at,issuance_paused,cancelled_at";
+
 export async function getCampaigns(client: ManagerClient) {
-  const { data, error } = await client.from("campaigns").select("id,name,starts_at,ends_at,issuance_paused,cancelled_at")
+  const { data, error } = await client.from("campaigns").select(campaignFields)
     .order("created_at", { ascending: false }).order("id").returns<Campaign[]>();
   if (error) managerProblem(error.code);
   return data;
+}
+
+export async function getDashboardCampaigns(client: ManagerClient) {
+  const { data, error } = await client.from("campaigns")
+    .select(`${campaignFields},campaign_versions(id)`)
+    .order("created_at", { ascending: false }).order("id")
+    .order("version", { ascending: false, referencedTable: "campaign_versions" })
+    .limit(1, { referencedTable: "campaign_versions" })
+    .returns<Array<Campaign & { campaign_versions: Array<{ id: string }> }>>();
+  if (error) managerProblem(error.code);
+  return data.map(({ campaign_versions, ...campaign }) => ({
+    campaign, latestVersionId: campaign_versions[0]?.id ?? null,
+  }));
 }
 
 export async function getExceptionalIssueSetting(client: ManagerClient, campaignId: string) {
@@ -65,14 +80,11 @@ export async function getDashboardStats(client: ManagerClient, campaignId: strin
 }
 
 export async function getDashboardInventory(client: ManagerClient, access: Awaited<ReturnType<typeof requireManager>>["access"],
-  campaignId: string) {
-  const latest = await client.from("campaign_versions").select("id").eq("campaign_id", campaignId)
-    .order("version", { ascending: false }).limit(1).maybeSingle<{ id: string }>();
-  if (latest?.error) managerProblem(latest.error.code);
-  if (!latest?.data) return { stock: [], alerts: [] };
+  campaignId: string, latestVersionId: string | null) {
+  if (!latestVersionId) return { stock: [], alerts: [] };
   const [stock, alerts] = await Promise.all([
     serviceClient().rpc("scr05a_inventory", { ...actorArgs(access), p_campaign: campaignId }),
-    client.from("alerts").select("tier,kind").eq("campaign_version_id", latest.data.id)
+    client.from("alerts").select("tier,kind").eq("campaign_version_id", latestVersionId)
       .is("resolved_at", null).in("kind", ["stock_warning", "stock_critical", "stock_exhausted"]).returns<Alert[]>(),
   ]);
   if (stock.error || alerts.error) managerProblem(stock.error?.code ?? alerts.error?.code);

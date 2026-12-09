@@ -102,6 +102,27 @@ export async function verifyManager({ admin, actor, manager, managerDb, employee
     assert.equal(error?.code, "55000");
   } });
   await manager.call(`/manager?campaign=${batch.campaign_id}`, 200, { pageTitle: "تنبيهات المخزون" });
+  // Verify the embedded version lookup against real PostgREST, including an empty left-side relation.
+  const unpublished = await admin.from("campaigns").insert({ name: "حملة بلا نسخة", issuance_paused: true }).select("id").single();
+  assert.ifError(unpublished.error);
+  const allCampaigns = await manager.call("/manager", 200, { pageTitle: "حملة بلا نسخة" });
+  assert.ok(allCampaigns.includes(content.settings.name));
+  assert.ok(allCampaigns.includes("حملة بديلة"));
+  const unpublishedOnly = await manager.call(`/manager?campaign=${unpublished.data.id}`, 200, {
+    pageTitle: "يظهر المخزون بعد اعتماد توزيع الجوائز",
+  });
+  assert.ok(!unpublishedOnly.includes(`aria-label="${content.settings.name}"`));
+  const versions = await admin.from("campaign_versions").insert([1, 2].map(version => ({
+    campaign_id: unpublished.data.id, version, scratch_valid_for_seconds: 3600,
+  }))).select("id,version");
+  assert.ifError(versions.error);
+  const embedded = await managerDb.from("campaigns").select("campaign_versions(id)")
+    .eq("id", unpublished.data.id).order("version", { ascending: false, referencedTable: "campaign_versions" })
+    .limit(1, { referencedTable: "campaign_versions" }).single();
+  assert.ifError(embedded.error);
+  assert.deepEqual(embedded.data.campaign_versions, [{ id: versions.data.find(version => version.version === 2).id }]);
+  await employee.call("/manager", 307, { redirectTo: "/employee" });
+  await anonymous.call("/manager", 307, { redirectTo: "/login" });
   await manager.call(`/manager/campaigns?campaign=${batch.campaign_id}`, 200, { pageTitle: content.settings.name });
   await manager.call("/manager/ledger?mode=redemptions&q=FLOW-CHECKOUT", 200, { pageTitle: "FLOW-CHECKOUT" });
   await manager.call(`${exportPath}?mode=redemptions&q=FLOW-CHECKOUT`, 200, { xlsx: true });

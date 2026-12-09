@@ -4,19 +4,23 @@ import { displayDate, displayNumber, displayPercent } from "@/lib/manager/presen
 import { CampaignPicker } from "@/components/manager/campaign-picker";
 import { PageHeading } from "@/components/manager/page-heading";
 import { campaignStatus, tierNames } from "@/lib/manager/campaign";
-import { getCampaigns, getDashboardInventory, getDashboardStats, pageManager } from "@/lib/manager/server";
+import { getDashboardCampaigns, getDashboardInventory, getDashboardStats, pageManager } from "@/lib/manager/server";
 
 export const metadata = { title: "لوحة التحكم | مساحة المدير" };
 
 export default async function ManagerDashboard({ searchParams }: { searchParams: Promise<{ campaign?: string }> }) {
   const { client, access } = await pageManager();
-  const campaigns = await getCampaigns(client);
+  const entries = await getDashboardCampaigns(client);
+  const campaigns = entries.map(item => item.campaign);
   const { campaign: requested } = await searchParams;
-  const campaign = campaigns.find(c => c.id === requested);
-  const selected = campaign ? [campaign] : campaigns;
+  const match = entries.find(item => item.campaign.id === requested);
+  const campaign = match?.campaign;
+  const selected = match ? [match] : entries;
   const [stats, inventories] = await Promise.all([
     getDashboardStats(client, campaign?.id ?? null),
-    Promise.all(selected.map(async item => ({ campaign: item, ...await getDashboardInventory(client, access, item.id) }))),
+    Promise.all(selected.map(async ({ campaign, latestVersionId }) => ({
+      campaign, ...await getDashboardInventory(client, access, campaign.id, latestVersionId),
+    }))),
   ]);
   const metrics = [
     { label: "البطاقات الممنوحة", value: stats.issued, icon: Ticket, color: "rose" },
