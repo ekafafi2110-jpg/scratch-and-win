@@ -100,17 +100,47 @@ export async function requireAccount(cookieMethods?: CookieMethodsServer) {
   return { client, access };
 }
 
-export async function requireManager(cookieMethods?: CookieMethodsServer) {
-  const account = await requireAccount(cookieMethods);
+// For manager navigation only. Refresh cookies through the SSR client first;
+// then pin both independent authorization checks to the same access token.
+async function requireManagerNavigationAccount(cookieMethods: CookieMethodsServer) {
+  const client = await sessionClient(cookieMethods);
+  const { data, error } = await client.auth.getSession();
+  const token = data.session?.access_token;
+  if (error || !token) problem(401, "authentication_required");
+
+  // Nothing from getSession() establishes identity or permissions. Auth verifies
+  // this token remotely and PostgREST independently checks the live session/role.
+  const permissionClient = createClient(requiredEnv("SCRATCH_SUPABASE_URL"), requiredEnv("SCRATCH_SUPABASE_PUBLISHABLE_KEY"), {
+    accessToken: async () => token,
+    global: { fetch: fetchWithTimeout },
+  });
+  const [identity, permissions] = await Promise.allSettled([
+    client.auth.getUser(token),
+    readAccess(permissionClient),
+  ]);
+  if (identity.status === "rejected") throw identity.reason;
+  const { data: verified, error: identityError } = identity.value;
+  if (identityError || !verified.user) problem(401, "authentication_required");
+  if (permissions.status === "rejected") throw permissions.reason;
+  const access = permissions.value;
+  if (!access || access.user_id !== verified.user.id) problem(403, "account_unavailable");
+  return { client, access };
+}
+
+function checkManager(account: Awaited<ReturnType<typeof requireAccount>>) {
   if (account.access.role !== "manager" || account.access.must_change_password) {
     problem(403, "manager_required");
   }
   return account;
 }
 
+export async function requireManager(cookieMethods?: CookieMethodsServer) {
+  return checkManager(await requireAccount(cookieMethods));
+}
+
 // Share the authenticated manager only within the current React server render.
 // Proxy and API requests still perform their own fresh authorization.
-export const requirePageManager = cache(async () => requireManager(await pageCookies()));
+export const requirePageManager = cache(async () => checkManager(await requireManagerNavigationAccount(await pageCookies())));
 
 function sessionInfo(access: Access) {
   return {
@@ -164,6 +194,11 @@ export async function login({ username, password }: Credentials) {
 
 export async function session(cookieMethods?: CookieMethodsServer) {
   const { access } = await requireAccount(cookieMethods);
+  return sessionInfo(access);
+}
+
+export async function managerNavigationSession(cookieMethods: CookieMethodsServer) {
+  const { access } = await requireManagerNavigationAccount(cookieMethods);
   return sessionInfo(access);
 }
 
